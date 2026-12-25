@@ -1,17 +1,14 @@
 {
-  "name": "station-solea",
-  "version": "1.0.0",
-  "description": "Tableau de départs Soléa + SNCF avec météo multi-modèles",
+  "name": "dashboard-solea",
+  "version": "1.2.0",
+  "private": true,
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
   },
-  "engines": {
-    "node": ">=18"
-  },
   "dependencies": {
     "adm-zip": "^0.5.16",
     "gtfs-realtime-bindings": "^1.1.1",
-    "ical.js": "1.5.0"
+    "ical.js": "^2.0.4"
   }
 }
