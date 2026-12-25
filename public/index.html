@@ -302,7 +302,7 @@ function schedule(l,now){var a=LIVE[l.id]||[];l.meta={};l.cancel=[];
 function late(x){return x&&Math.abs(x.d)>=60?Math.round(x.d/60):0}
 function signed(n){return (n>0?'+':'−')+Math.abs(n)+' min'}
 function was(x){return '<s>'+hhmm(x.t-x.d*1000)+'</s>'}
-function alertsFor(id){return ALERTS.filter(function(a){return a.ids.indexOf(id)>=0})}
+function alertsFor(id){return ALERTS.filter(function(a){return !a.all&&a.ids.indexOf(id)>=0})}
 function alertHtml(a,label){var when=a.from>Date.now()?' (à partir de '+hhmm(a.from)+')':'';
  return '<details class="al" data-a="'+esc(a.title)+'"><summary>⚠️ '+(label?'<b>'+esc(label)+'</b> · ':'')+esc(a.title)+when+'</summary>'+(a.desc&&a.desc!==a.title?'<p>'+esc(a.desc)+'</p>':'')+'</details>'}
 /* Ne redessine que si le contenu change, et garde les messages dépliés. */
@@ -311,7 +311,7 @@ function put(el,h){if(!el||el._h===h)return;var open={};el.querySelectorAll('det
 function drawTraffic(){
  var h=ALERTS.filter(function(a){return a.ids.some(function(id){var l=by[id];return l&&(solo?id===solo:filter==='all'||l.type===filter)})}).map(function(a){
   var names=a.ids.map(function(id){return by[id]?by[id].line:''}).filter(function(n,i,t){return n&&t.indexOf(n)===i});
-  return alertHtml(a,names.length>4?'Plusieurs lignes':names.join(', '))}).join('');
+  return alertHtml(a,a.all?'Réseau Soléa':names.length>4?'Plusieurs lignes':names.join(', '))}).join('');
  put($('trafic'),h)}
 function tick(){tickBase();var now=Date.now();
  document.querySelectorAll('[data-id]').forEach(function(c){var l=by[c.dataset.id],deps=schedule(l,now),first=l.meta[deps[0]],n=late(first),al=alertsFor(l.id);
