@@ -748,7 +748,8 @@ function playAlarmTone(){
     var AC = window.AudioContext || window.webkitAudioContext;
     if(!AC)return;
     if(!ALARM_CTX) ALARM_CTX = new AC();
-    if(ALARM_CTX.state === 'suspended') ALARM_CTX.resume();
+    if(ALARM_CTX.state !== 'running') ALARM_CTX.resume();
+    if(ALARM_RINGING && navigator.vibrate) navigator.vibrate([300,150,300]);
     var now = ALARM_CTX.currentTime;
     [0, 0.22, 0.44].forEach(function(off){
       var osc = ALARM_CTX.createOscillator();
@@ -778,6 +779,7 @@ function triggerAlarmRing(l, target, leftMin){
   playAlarmTone();
   if(ALARM_TIMER) clearInterval(ALARM_TIMER);
   ALARM_TIMER = setInterval(playAlarmTone, 1800);
+  var r = ALARM_RINGING; setTimeout(function(){ if(ALARM_RINGING === r) stopAlarmRing(); }, 60000); // arrêt automatique
   if('Notification' in window && Notification.permission === 'granted'){
     try{ new Notification(tr('departure') + ' ' + l.line, { body: l.stop + ' → ' + destTitle(l) + ' · ' + hhmm(target.t) }); }catch(e){}
   }
@@ -792,26 +794,37 @@ function renderAlarmStrip(){
     return '<span class="alarm-pill">' + ic('bell') + ' <b>' + esc(lbl) + '</b> <button data-alarm-off="' + id + '" ' + tipAttr(tr('alarmOffT')) + '>' + ic('close') + '</button></span>';
   }).join(''));
 }
+/* Alarme à usage unique : on retient le départ visé, on sonne à l'heure de partir (même avec retard
+   si l'écran dormait, tant que le départ n'est pas passé), puis l'alarme est retirée. */
 function checkAlarms(now){
   Object.keys(ALARMS).forEach(function(id){
     var cfg = ALARMS[id], l = by[id];
     if(!cfg || !l)return;
-    var ok = deps(l, now).filter(function(x){ return !x.x; });
-    var walkMs = (l.walk + (cfg.leadMin || 0)) * 60000;
-    var i = 0;
-    while(i < ok.length && ok[i].t - now < walkMs - 75000) i++; // garde le départ pendant 75 s après l’heure de partir
-    var target = ok[i];
-    if(!target)return;
-    var leaveAt = target.t - walkMs;
-    var diffSec = (leaveAt - now) / 1000;
-    var tripKey = String(target.t) + ':' + String(cfg.leadMin || 0);
-    if(diffSec <= 0 && diffSec >= -75 && cfg.firedTrip !== tripKey){
-      cfg.firedTrip = tripKey;
-      saveAlarms();
-      triggerAlarmRing(l, target, Math.max(0, Math.round((target.t - now)/60000)));
+    var walkMs = (l.walk + (cfg.leadMin || 0)) * 60000, all = deps(l, now), best = null;
+    if(cfg.t){ // suit le temps réel du départ visé
+      all.forEach(function(x){ if(Math.abs(x.t - cfg.t) <= 120000 && (!best || Math.abs(x.t - cfg.t) < Math.abs(best.t - cfg.t))) best = x; });
+      if(best && best.x){ cfg.t = null; best = null; } else if(best && best.t !== cfg.t){ cfg.t = best.t; saveAlarms(); }
     }
+    if(!cfg.t){
+      var next = all.filter(function(x){ return !x.x && x.t - walkMs >= now - 75000; })[0];
+      if(!next)return;
+      cfg.t = next.t; saveAlarms();
+    }
+    if(now < cfg.t - walkMs)return;
+    var target = { t: cfg.t };
+    delete ALARMS[id]; saveAlarms(); build();
+    if(now < target.t) triggerAlarmRing(l, target, Math.round((target.t - now)/60000));
   });
 }
+/* Écran maintenu allumé tant qu'une alarme attend (si le navigateur le permet) */
+var WAKE = null;
+function keepAwake(){
+  if(!navigator.wakeLock || document.hidden)return;
+  if(Object.keys(ALARMS).length){
+    if(!WAKE){ WAKE = true; navigator.wakeLock.request('screen').then(function(w){ WAKE = w; w.addEventListener('release', function(){ WAKE = null; }); }).catch(function(){ WAKE = null; }); }
+  } else if(WAKE && WAKE.release){ WAKE.release(); WAKE = null; }
+}
+setInterval(keepAwake, 2000);
 if($('alarmStop')) $('alarmStop').onclick = stopAlarmRing;
 var _origCard = card;
 card = function(l){
