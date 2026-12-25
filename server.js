@@ -12,7 +12,7 @@ const URLS = {
   soleaRt: process.env.SOLEA_RT_URL || 'https://proxy.transport.data.gouv.fr/resource/solea-mulhouse-gtfs-rt',
   soleaAlerts: process.env.SOLEA_ALERTS_URL || 'https://proxy.transport.data.gouv.fr/resource/solea-mulhouse-gtfs-rt-service-alert',
   sncfAlerts: process.env.SNCF_ALERTS_URL || 'https://proxy.transport.data.gouv.fr/resource/sncf-gtfs-rt-service-alerts',
-  sncfRt: process.env.SNCF_RT_URL || 'https://proxy.transport.data.gouv.fr/resource/sncf-all-gtfs-rt-trip-updates'
+  sncfRt: process.env.SNCF_RT_URL || 'https://proxy.transport.data.gouv.fr/resource/sncf-gtfs-rt-trip-updates'
 };
 
 // Les identifiants (t1, c7...) sont ceux de la page. stop = nom d'arrêt Soléa, route = ligne.
@@ -37,7 +37,7 @@ const COMPAT = [['ter-st', 'TER Strasbourg'], ['ter-ba', 'TER Bâle / St-Louis']
 
 const state = { dep: {}, status: { solea: { ok: false, err: 'pas encore chargé' }, sncf: { ok: false, err: 'pas encore chargé' } },
   routes: {}, trips: {}, stopIdx: {}, staticOk: false, terDebug: [],
-  alerts: { solea: [], sncf: [] }, terTrips: new Map(), seen: new Map() };
+  alerts: { solea: [], sncf: [] }, soleaRaw: [], terTrips: new Map(), seen: new Map() };
 
 const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
 const num = x => x == null ? 0 : typeof x === 'number' ? x : x.toNumber ? x.toNumber() : Number(x);
@@ -207,6 +207,13 @@ async function pollAlerts(net, url, targets) {
     if (net === 'solea' && !state.staticOk) await loadSolea();
     const feed = RT.FeedMessage.decode(await get(url));
     state.alerts[net] = readAlerts(feed, targets);
+    if (net === 'solea') state.soleaRaw = feed.entity.filter(e => e.alert).slice(0, 10).map(({ alert: a }) => ({
+      titre: text(a.headerText), en_cours: !!period(a),
+      cibles: (a.informedEntity || []).slice(0, 5).map(e => {
+        const route = e.routeId || (e.trip && e.trip.routeId) || '';
+        return { route_id: route, ligne: state.routes[route] || null, stop_id: e.stopId || '' };
+      })
+    }));
     state.status[key] = { ok: true, ts: Date.now(), entities: feed.entity.length, retenues: state.alerts[net].length };
   } catch (e) { state.status[key] = { ok: false, ts: Date.now(), err: String(e.message || e) }; }
 }
@@ -277,7 +284,7 @@ http.createServer(async (req, res) => {
       return send(200, 'application/json', JSON.stringify({ now, status: state.status, departures: dep, alerts: alerts() }));
     }
     if (u.pathname === '/api/weather') return send(200, 'application/json', JSON.stringify(await weather(u.searchParams.get('city') || CITY)));
-    if (u.pathname === '/api/debug') return send(200, 'application/json', JSON.stringify({ status: state.status, urls: URLS, arrets_solea_reconnus: state.stopIdx, ter_mulhouse: state.terDebug, alertes: alerts() }, null, 2));
+    if (u.pathname === '/api/debug') return send(200, 'application/json', JSON.stringify({ status: state.status, alertes_solea_brutes: state.soleaRaw, urls: URLS, arrets_solea_reconnus: state.stopIdx, ter_mulhouse: state.terDebug, alertes: alerts() }, null, 2));
     if (u.pathname === '/compat') return send(200, 'text/html', await compat());
     if (u.pathname === '/' || u.pathname === '/index.html') return send(200, 'text/html', fs.readFileSync(path.join(__dirname, 'public', 'index.html')));
     send(404, 'text/plain', 'Introuvable');
