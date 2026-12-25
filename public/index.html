@@ -791,6 +791,7 @@ function renderAlarmStrip(){
   put(el, ids.map(function(id){
     var l = by[id], a = ALARMS[id];
     var lbl = l.line + ' (' + l.stop + ')' + (a.leadMin ? ' −' + a.leadMin + 'm' : '');
+    if(a.t) lbl += ' · 🔔 ' + hhmm(a.t - (l.walk + (a.leadMin || 0)) * 60000); // heure à laquelle elle sonnera
     return '<span class="alarm-pill">' + ic('bell') + ' <b>' + esc(lbl) + '</b> <button data-alarm-off="' + id + '" ' + tipAttr(tr('alarmOffT')) + '>' + ic('close') + '</button></span>';
   }).join(''));
 }
