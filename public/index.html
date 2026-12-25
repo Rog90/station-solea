@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <script>/* Installation (lancé tôt pour ne rien manquer) */
 var installEvt=null;
+/* Vieux Firefox (Android 4) : manifeste conservé (vraie webapp), service worker retiré (suspect du blocage) */
+var oldFf=/Android 4\..*Firefox/.test(navigator.userAgent);
 window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();installEvt=e});
 </script>
 <title>Dashboard Soléa</title>
@@ -625,10 +627,20 @@ $('fs').onclick=toggleFs;
 $('fsEnable').onclick=toggleFs;
 document.addEventListener('fullscreenchange',function(){if(document.fullscreenElement)$('fsBanner').classList.remove('show')});
 /* Application installable et ouvrable hors ligne (HTTPS uniquement) */
-if('serviceWorker' in navigator&&location.protocol!=='file:'){navigator.serviceWorker.register('/sw.js').catch(function(){})}
+if('serviceWorker' in navigator&&location.protocol!=='file:'){
+ if(oldFf)navigator.serviceWorker.getRegistrations().then(function(l){l.forEach(function(r){r.unregister()})}).catch(function(){});
+ else navigator.serviceWorker.register('/sw.js').catch(function(){});
+}
 window.addEventListener('load',function(){
  if(matchMedia('(display-mode: fullscreen),(display-mode: standalone)').matches)return; /* lancée depuis l'écran d'accueil */
- requestFs().catch(function(){$('fsBanner').classList.add('show')});
+ requestFs().catch(function(){
+  /* refusé sans geste : on entre en plein écran au premier appui, sans message */
+  function first(e){
+   if(e.target.closest&&e.target.closest('#fs'))return; /* le bouton plein écran fait déjà le travail */
+   requestFs().then(function(){removeEventListener('touchend',first,true);removeEventListener('click',first,true)}).catch(function(){});
+  }
+  addEventListener('touchend',first,true);addEventListener('click',first,true);
+ });
 });
 
 /* Météo */
@@ -787,7 +799,7 @@ function checkAlarms(now){
     var ok = deps(l, now).filter(function(x){ return !x.x; });
     var walkMs = (l.walk + (cfg.leadMin || 0)) * 60000;
     var i = 0;
-    while(i < ok.length && ok[i].t - now < walkMs) i++;
+    while(i < ok.length && ok[i].t - now < walkMs - 75000) i++; // garde le départ pendant 75 s après l’heure de partir
     var target = ok[i];
     if(!target)return;
     var leaveAt = target.t - walkMs;
@@ -937,6 +949,13 @@ setInterval(tick,1000);setInterval(fetchLive,30000);setInterval(fetchSchedule,12
     e.stopPropagation();
   }
   ['mousedown','mouseup','click'].forEach(function(n){ window.addEventListener(n, gate, true); });
+  // Dans le navigateur (hors plein écran) : deux doigts posés ensemble ne font ni zoom ni défilement.
+  // Un contact resté collé (ancien) n'est pas compté, pour ne pas figer la page.
+  document.addEventListener('touchmove', function(e){
+    var n = 0, i, p;
+    for(i = 0; i < e.touches.length; i++){ p = points[e.touches[i].identifier]; if(p && e.timeStamp - p.t < STUCK_MS) n++; }
+    if(n > 1 && e.cancelable) e.preventDefault();
+  }, {passive:false, capture:true});
   // Zoom et gestes à plusieurs doigts : l'iPhone ignore « user-scalable=no », il faut les bloquer ici
   ['gesturestart','gesturechange','gestureend','dblclick'].forEach(function(n){
     document.addEventListener(n, function(e){ e.preventDefault(); }, {passive:false});
