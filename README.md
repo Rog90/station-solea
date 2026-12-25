@@ -3,6 +3,7 @@
 Ce dossier contient :
 - `server.js` : récupère les horaires temps réel Soléa et TER (SNCF) et la météo (Météo-France + DWD ICON + ECMWF IFS via Open-Meteo, sans clé).
 - `public/index.html` : votre tableau de bord, branché sur le serveur (retombe sur la simulation si le serveur ne répond pas).
+- Infos trafic et perturbations (alertes Soléa et SNCF) : retards et suppressions appliqués aux horaires, avec un message sur la ligne concernée. Adresses modifiables : `SOLEA_ALERTS_URL`, `SNCF_ALERTS_URL`.
 - Adresse `/compat` : version très simple pour vieux appareils (se met à jour toute seule).
 - Adresse `/api/debug` : diagnostic (quels arrêts ont été reconnus, quels TER passent à Mulhouse).
 
