@@ -41,5 +41,5 @@ Ne mettez jamais ces valeurs secrètes dans le dépôt GitHub : réglez-les chez
 - **Alarme de départ** : touchez la cloche d'une ligne, réglez la marge, validez. Sonnerie et bannière au moment de partir (la page doit rester ouverte).
 - **Écran tactile défaillant** : les contacts parasites (deux doigts, appui trop bref ou trop long, glissement, rebond, rafale) sont ignorés, sans recharger la page. Le zoom (pincement, double appui) et le « tirer pour actualiser » sont désactivés. Les seuils se règlent au début du « Filtre tactile » dans `index.html`.
 - **Installer** : le bouton « téléphone + » lance l’installation, ou affiche un guide si le navigateur ne la permet pas directement.
-- **Affichage ordinateur** : le bouton « écran » bascule en mise en page large (1280 px) ; le choix est mémorisé.
+- **Mode ordinateur** : le bouton « écran » explique comment activer la « version pour ordinateur » du navigateur.
 - **Hors ligne** : le bouton de téléchargement enregistre une page avec les horaires théoriques. Après une mise à jour, retéléchargez-la.
