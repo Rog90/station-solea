@@ -9,7 +9,9 @@ const CITY = process.env.CITY || 'Mulhouse';
 // Adresses des données ouvertes : modifiables par variables d'environnement si elles changent.
 const URLS = {
   soleaGtfs: process.env.SOLEA_GTFS_URL || 'https://transport.data.gouv.fr/resources/80787/download',
-  soleaRt: process.env.SOLEA_RT_URL || 'https://transport.data.gouv.fr/resources/80789/download',
+  soleaRt: process.env.SOLEA_RT_URL || 'https://proxy.transport.data.gouv.fr/resource/solea-mulhouse-gtfs-rt',
+  soleaAlerts: process.env.SOLEA_ALERTS_URL || 'https://proxy.transport.data.gouv.fr/resource/solea-mulhouse-gtfs-rt-service-alert',
+  sncfAlerts: process.env.SNCF_ALERTS_URL || 'https://proxy.transport.data.gouv.fr/resource/sncf-gtfs-rt-service-alerts',
   sncfRt: process.env.SNCF_RT_URL || 'https://proxy.transport.data.gouv.fr/resource/sncf-all-gtfs-rt-trip-updates'
 };
 
@@ -34,7 +36,8 @@ const COMPAT = [['ter-st', 'TER Strasbourg'], ['ter-ba', 'TER Bâle / St-Louis']
   ['g5', 'Bus C5 - Gare'], ['g7', 'Bus C7 - Gare'], ['g10', 'Bus 10 - Gare'], ['g11', 'Bus 11 - Gare']];
 
 const state = { dep: {}, status: { solea: { ok: false, err: 'pas encore chargé' }, sncf: { ok: false, err: 'pas encore chargé' } },
-  routes: {}, trips: {}, stopIdx: {}, staticOk: false, terDebug: [] };
+  routes: {}, trips: {}, stopIdx: {}, staticOk: false, terDebug: [],
+  alerts: { solea: [], sncf: [] }, terTrips: new Map(), seen: new Map() };
 
 const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
 const num = x => x == null ? 0 : typeof x === 'number' ? x : x.toNumber ? x.toNumber() : Number(x);
@@ -58,6 +61,21 @@ function csv(txt) {
   return rows.map(x => Object.fromEntries(h.map((k, j) => [k, x[j]])));
 }
 
+// ---------- Suppressions ----------
+// Un départ supprimé arrive souvent sans heure : on reprend la dernière heure vue pour ce trajet.
+function departure(out, id, key, tm, cancelled, head) {
+  const k = key + '|' + id;
+  if (tm && num(tm.time)) {
+    const t = num(tm.time) * 1000, d = num(tm.delay);
+    out[id].push(cancelled ? { t: t - d * 1000, h: head, d: 0, x: true } : { t, h: head, d });
+    if (!cancelled) state.seen.set(k, { at: Date.now(), t: t - d * 1000, h: head });
+  } else if (cancelled) {
+    const old = state.seen.get(k);
+    if (old) out[id].push({ t: old.t, h: old.h, d: 0, x: true });
+  }
+}
+function purgeSeen() { for (const [k, v] of state.seen) if (v.t < Date.now() - 3600e3 && v.at < Date.now() - 3600e3) state.seen.delete(k); }
+
 // ---------- Soléa ----------
 async function loadSolea() {
   const zip = new AdmZip(await get(URLS.soleaGtfs));
@@ -79,12 +97,14 @@ function soleaDeps(feed) {
     const tu = e.tripUpdate; if (!tu || !tu.trip) continue;
     const tr = state.trips[tu.trip.tripId] || [];
     const route = state.routes[tu.trip.routeId || tr[0]] || '', head = tr[1] || '';
-    for (const u of tu.stopTimeUpdate || []) {
-      if (u.scheduleRelationship === 1) continue; // arrêt supprimé
+    const cancelled = tu.trip.scheduleRelationship === 3, ups = tu.stopTimeUpdate || [];
+    for (const u of ups) {
       const ids = state.stopIdx[u.stopId]; if (!ids) continue;
-      const tm = u.departure || u.arrival; if (!tm || !tm.time) continue;
-      for (const id of ids) if (routeOk(route, WATCH[id].route)) out[id].push({ t: num(tm.time) * 1000, h: head, d: num(tm.delay) });
+      for (const id of ids) if (routeOk(route, WATCH[id].route))
+        departure(out, id, tu.trip.tripId + '|' + u.stopId, u.departure || u.arrival, cancelled || u.scheduleRelationship === 1, head);
     }
+    if (cancelled && !ups.length) // trajet supprimé sans détail des arrêts
+      for (const [k, v] of state.seen) if (k.startsWith(tu.trip.tripId + '|')) { const id = k.slice(k.lastIndexOf('|') + 1); if (out[id]) out[id].push({ t: v.t, h: v.h, d: 0, x: true }); }
   }
   for (const id in out) out[id].sort((a, b) => a.t - b.t);
   return out;
@@ -102,14 +122,21 @@ async function pollSolea() {
 function terDeps(feed) {
   const out = {}; TER.forEach(g => { out[g.id] = []; }); state.terDebug = [];
   for (const e of feed.entity) {
-    const tu = e.tripUpdate; if (!tu || (tu.trip && tu.trip.scheduleRelationship === 3)) continue; // 3 = supprimé
+    const tu = e.tripUpdate; if (!tu) continue;
+    const trip = (tu.trip && tu.trip.tripId) || e.id, cancelled = !!tu.trip && tu.trip.scheduleRelationship === 3;
     const ups = tu.stopTimeUpdate || [];
-    const i = ups.findIndex(u => (u.stopId || '').includes(MULHOUSE)); if (i < 0) continue;
-    const tm = ups[i].departure || ups[i].arrival; if (!tm || !tm.time) continue;
-    const t = num(tm.time) * 1000, later = ups.slice(i + 1).map(x => x.stopId || '');
-    if (state.terDebug.length < 25) state.terDebug.push({ trip: tu.trip && tu.trip.tripId, depart: new Date(t).toISOString(), prochains_arrets: later.slice(0, 8) });
+    const i = ups.findIndex(u => (u.stopId || '').includes(MULHOUSE));
+    if (i < 0) {
+      if (cancelled && !ups.length) for (const g of TER) { const v = state.seen.get(trip + '|' + g.id); if (v) out[g.id].push({ t: v.t, h: v.h, d: 0, x: true }); }
+      continue;
+    }
+    const tm = ups[i].departure || ups[i].arrival, gone = cancelled || ups[i].scheduleRelationship === 1;
+    const t = tm ? num(tm.time) * 1000 : 0, later = ups.slice(i + 1).map(x => x.stopId || '');
+    if (state.terDebug.length < 25) state.terDebug.push({ trip, supprime: gone, depart: t ? new Date(t).toISOString() : null, prochains_arrets: later.slice(0, 8) });
     const joined = later.join('|');
-    for (const g of TER) if (g.codes.some(c => joined.includes(c))) { out[g.id].push({ t, h: g.name, d: num(tm.delay) }); break; }
+    for (const g of TER) if (g.codes.some(c => joined.includes(c))) {
+      departure(out, g.id, trip, tm, gone, g.name); state.terTrips.set(tripKey(trip), { id: g.id, at: Date.now() }); break;
+    }
   }
   for (const id in out) out[id].sort((a, b) => a.t - b.t);
   return out;
@@ -117,10 +144,75 @@ function terDeps(feed) {
 async function pollSncf() {
   try {
     const feed = RT.FeedMessage.decode(await get(URLS.sncfRt));
-    Object.assign(state.dep, terDeps(feed));
+    Object.assign(state.dep, terDeps(feed)); purgeSeen();
+    for (const [k, v] of state.terTrips) if (v.at < Date.now() - 24 * 3600e3) state.terTrips.delete(k);
     state.status.sncf = { ok: true, ts: Date.now(), entities: feed.entity.length, trains_mulhouse: state.terDebug.length };
   } catch (e) { state.status.sncf = { ok: false, ts: Date.now(), err: String(e.message || e) }; }
 }
+
+// ---------- Infos trafic (GTFS-RT Service Alerts) ----------
+const tripKey = id => (String(id || '').match(/^OCESN\d+[A-Z]?/) || [String(id || '')])[0];
+function text(ts) {
+  const l = (ts && ts.translation) || [];
+  const x = l.find(y => String(y.language || '').startsWith('fr')) || l[0];
+  return String((x && x.text) || '')
+    .replace(/<(br|\/p|\/li)[^>]*>/gi, ' ').replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/g, ' ').replace(/&#(\d+);/g, (m, n) => n < 0x110000 ? String.fromCodePoint(+n) : m)
+    .replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
+    .replace(/\s+/g, ' ').trim();
+}
+// En cours, ou qui commence dans les 12 heures.
+function period(a) {
+  const l = a.activePeriod || [], now = Date.now();
+  if (!l.length) return { from: 0, to: 0 };
+  for (const p of l) {
+    const from = num(p.start) * 1000, to = num(p.end) * 1000;
+    if (from <= now + 12 * 3600e3 && (!to || to >= now)) return { from, to };
+  }
+  return null;
+}
+function soleaTargets(e) {
+  const route = e.routeId || (e.trip && (e.trip.routeId || (state.trips[e.trip.tripId] || [])[0]));
+  if (route) { // les codes d'arrêt de ce flux ne correspondent pas toujours : la ligne prime
+    const short = state.routes[route]; if (!short) return [];
+    return Object.keys(WATCH).filter(id => routeOk(short, WATCH[id].route));
+  }
+  if (e.stopId) return state.stopIdx[e.stopId] || [];
+  return e.agencyId ? Object.keys(WATCH) : []; // tout le réseau
+}
+function sncfTargets(e) {
+  const here = (e.stopId || '').includes(MULHOUSE);
+  if (e.trip && e.trip.tripId) {
+    const known = state.terTrips.get(tripKey(e.trip.tripId));
+    return known ? [known.id] : here ? TER.map(g => g.id) : [];
+  }
+  return here ? TER.map(g => g.id) : [];
+}
+function readAlerts(feed, targets) {
+  const out = new Map();
+  for (const e of feed.entity) {
+    const a = e.alert; if (!a) continue;
+    const p = period(a); if (!p) continue;
+    const ids = [...new Set((a.informedEntity || []).flatMap(targets))]; if (!ids.length) continue;
+    const title = text(a.headerText), desc = text(a.descriptionText); if (!title && !desc) continue;
+    const k = title + '|' + desc, old = out.get(k); // même message répété : on le regroupe
+    if (old) old.ids = [...new Set(old.ids.concat(ids))];
+    else out.set(k, { title: title || desc.slice(0, 90), desc: desc.slice(0, 600), ids, from: p.from, to: p.to });
+  }
+  return [...out.values()];
+}
+async function pollAlerts(net, url, targets) {
+  const key = net + '_alertes';
+  try {
+    if (net === 'solea' && !state.staticOk) await loadSolea();
+    const feed = RT.FeedMessage.decode(await get(url));
+    state.alerts[net] = readAlerts(feed, targets);
+    state.status[key] = { ok: true, ts: Date.now(), entities: feed.entity.length, retenues: state.alerts[net].length };
+  } catch (e) { state.status[key] = { ok: false, ts: Date.now(), err: String(e.message || e) }; }
+}
+// Une alerte terminée disparaît même si le flux ne répond plus.
+const alerts = () => [...state.alerts.solea, ...state.alerts.sncf].filter(a => !a.to || a.to > Date.now());
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 // ---------- Météo (Open-Meteo : Météo-France + DWD ICON + ECMWF IFS) ----------
 const WM = ['meteofrance_seamless', 'icon_seamless', 'ecmwf_ifs025'];
@@ -158,9 +250,12 @@ async function compat() {
   const now = Date.now(); let rows = '';
   for (const [id, label] of COMPAT) {
     const a = (state.dep[id] || []).filter(x => x.t > now - 20000).slice(0, 3);
-    const txt = a.length ? a.map((x, i) => Math.max(0, Math.round((x.t - now) / 60000)) + ' min' + (x.d >= 120 ? ' (+' + Math.round(x.d / 60) + ')' : '') + (i === 0 && x.h ? ' <small>vers ' + x.h + '</small>' : '')).join(' &middot; ') : '--';
+    const first = a.findIndex(x => !x.x), hm = t => new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' });
+    const txt = a.length ? a.map((x, i) => x.x ? '<span class="x"><s>' + hm(x.t) + '</s> supprimé</span>' : Math.max(0, Math.round((x.t - now) / 60000)) + ' min' + (x.d >= 60 ? ' <span class="x">(+' + Math.round(x.d / 60) + ')</span>' : '') + (i === first && x.h ? ' <small>vers ' + esc(x.h) + '</small>' : '')).join(' &middot; ') : '--';
     rows += `<tr><td>${label}</td><td>${txt}</td></tr>`;
   }
+  const names = Object.fromEntries(COMPAT);
+  const info = alerts().map(a => `<p class="x">&#9888; <b>${esc(a.ids.map(i => names[i] || i).join(', '))}</b> : ${esc(a.title)}</p>`).join('');
   let w = '';
   try {
     const d = await weather(CITY), i = d.hourly.findIndex(x => x.t >= d.now), h = d.hourly[Math.max(i, 0)];
@@ -168,7 +263,7 @@ async function compat() {
   } catch (e) { w = '<p class="w">Meteo indisponible</p>'; }
   const hh = new Date(now).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' });
   const live = (state.status.solea.ok ? 'Soléa OK' : 'Soléa hors ligne') + ' / ' + (state.status.sncf.ok ? 'SNCF OK' : 'SNCF hors ligne');
-  return `<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta http-equiv="refresh" content="30"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Station Soléa</title><style>body{background:#0e1a28;color:#e8f0f8;font-family:Arial,sans-serif;margin:0;padding:12px}h1{font-size:44px;margin:0}table{width:100%;border-collapse:collapse;margin-top:10px}td{font-size:22px;padding:8px 6px;border-top:1px solid #2a4560}td+td{text-align:right;font-weight:bold}small{font-weight:normal;color:#9fb4c8}.w{font-size:22px;color:#ffc857}.s{color:#9fb4c8;font-size:14px}</style></head><body><h1>${hh}</h1>${w}<table>${rows}</table><p class="s">${live} - mise a jour automatique toutes les 30 s</p></body></html>`;
+  return `<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta http-equiv="refresh" content="30"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Station Soléa</title><style>body{background:#0e1a28;color:#e8f0f8;font-family:Arial,sans-serif;margin:0;padding:12px}h1{font-size:44px;margin:0}table{width:100%;border-collapse:collapse;margin-top:10px}td{font-size:22px;padding:8px 6px;border-top:1px solid #2a4560}td+td{text-align:right;font-weight:bold}small{font-weight:normal;color:#9fb4c8}.w{font-size:22px;color:#ffc857}.s{color:#9fb4c8;font-size:14px}.x{color:#ff8a70}</style></head><body><h1>${hh}</h1>${w}${info}<table>${rows}</table><p class="s">${live} - mise a jour automatique toutes les 30 s</p></body></html>`;
 }
 
 // ---------- Serveur HTTP ----------
@@ -178,11 +273,11 @@ http.createServer(async (req, res) => {
   try {
     if (u.pathname === '/api/departures') {
       const now = Date.now(), dep = {};
-      for (const id in state.dep) dep[id] = state.dep[id].filter(x => x.t > now - 60000).slice(0, 6);
-      return send(200, 'application/json', JSON.stringify({ now, status: state.status, departures: dep }));
+      for (const id in state.dep) dep[id] = state.dep[id].filter(x => x.t > now - 60000).slice(0, 12);
+      return send(200, 'application/json', JSON.stringify({ now, status: state.status, departures: dep, alerts: alerts() }));
     }
     if (u.pathname === '/api/weather') return send(200, 'application/json', JSON.stringify(await weather(u.searchParams.get('city') || CITY)));
-    if (u.pathname === '/api/debug') return send(200, 'application/json', JSON.stringify({ status: state.status, urls: URLS, arrets_solea_reconnus: state.stopIdx, ter_mulhouse: state.terDebug }, null, 2));
+    if (u.pathname === '/api/debug') return send(200, 'application/json', JSON.stringify({ status: state.status, urls: URLS, arrets_solea_reconnus: state.stopIdx, ter_mulhouse: state.terDebug, alertes: alerts() }, null, 2));
     if (u.pathname === '/compat') return send(200, 'text/html', await compat());
     if (u.pathname === '/' || u.pathname === '/index.html') return send(200, 'text/html', fs.readFileSync(path.join(__dirname, 'public', 'index.html')));
     send(404, 'text/plain', 'Introuvable');
@@ -190,5 +285,8 @@ http.createServer(async (req, res) => {
 }).listen(PORT, () => console.log('Station Soléa sur le port ' + PORT));
 
 pollSolea(); pollSncf();
+const soleaAlerts = () => pollAlerts('solea', URLS.soleaAlerts, soleaTargets), sncfAlerts = () => pollAlerts('sncf', URLS.sncfAlerts, sncfTargets);
+soleaAlerts(); setTimeout(sncfAlerts, 15000); // les trains de Mulhouse doivent être connus avant
+setInterval(soleaAlerts, 60000); setInterval(sncfAlerts, 120000);
 setInterval(pollSolea, 30000); setInterval(pollSncf, 60000);
 setInterval(() => { state.staticOk = false; }, 12 * 3600e3); // recharge les horaires théoriques deux fois par jour
