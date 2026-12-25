@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Dashboard Soléa</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/icon.png">
@@ -44,7 +44,6 @@ button{font:inherit;color:inherit;cursor:pointer;background:none;border:0}
 .when{display:flex;align-items:baseline;gap:8px;flex:none}
 .clock{font-size:32px;font-size:clamp(1.65rem,4.5vw,2.5rem);font-weight:var(--hw);line-height:1;font-variant-numeric:tabular-nums}
 .date{color:var(--mu);font-size:.76rem;text-transform:capitalize;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.top select{font:inherit;font-size:.78rem;color:var(--ink);background:var(--s);border:var(--bw) solid var(--ln);border-radius:999px;height:34px;padding:0 8px;width:96px;min-width:74px;flex:0 0 auto;text-overflow:ellipsis}
 .top select option{color:#000;background:#fff}
 
 .icon{
@@ -62,7 +61,6 @@ button{font:inherit;color:inherit;cursor:pointer;background:none;border:0}
   .when{flex-direction:column;gap:0}
   .clock{font-size:1.55rem}
   .date{display:none}
-  .top select{width:76px;height:30px;font-size:.72rem;padding:0 6px}
   .icon{width:30px;height:30px;font-size:13px}
   .panel{padding:9px}
 }
@@ -183,6 +181,44 @@ input.chip{color:var(--ink);font-family:inherit;min-width:140px;max-width:100%}
 .alarm-strip{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
 .alarm-strip:empty{display:none}
 .alarm-pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:var(--s2);border:var(--bw) solid var(--w);font-size:.78rem;color:var(--ink)}
+/* Icônes dessinées en SVG : ne dépendent pas des polices du téléphone */
+.ic{width:1.2em;height:1.2em;flex:none;display:inline-block;vertical-align:middle;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.ic.f{fill:currentColor}
+/* Tactile : pas de sélection de texte avec un doigt humide, retour visuel à l'appui */
+body{-moz-user-select:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+input,textarea{-moz-user-select:text;-webkit-user-select:text;user-select:text}
+button:active,a.icon:active,summary:active{opacity:.6}
+/* Fond fixe = défilement saccadé sur les vieux téléphones */
+@media (pointer:coarse){html{background-attachment:scroll}}
+/* En-tête : tous les boutons tiennent dans la largeur */
+@media (max-width:640px){
+  .controls{flex:1 1 0;justify-content:flex-end;gap:4px}
+}
+/* Si tout ne tient pas sur une ligne, les boutons passent dessous au lieu d'être coupés */
+@media (max-width:640px){.top{flex-wrap:wrap}.controls{flex:1 0 auto;max-width:100%}:root[data-m="led"] .clock{font-size:24px}}
+/* Sélecteurs compacts : logo visible, liste native invisible par-dessus */
+.icon.pick{position:relative;gap:4px}
+.icon.lang{width:auto;padding:0 9px;border-radius:999px}
+.lang b{font-size:13px;line-height:1}
+.top .pick select{position:absolute;left:0;top:0;width:100%;height:100%;margin:0;padding:0;border:0;opacity:0;font-size:16px;-moz-appearance:none;-webkit-appearance:none;appearance:none}
+.pick:focus-within{outline:3px solid var(--b);outline-offset:2px}
+/* Logos de l'en-tête plus grands */
+.top .icon .ic{width:20px;height:20px}
+.top .icon.lang .ic{width:23px;height:23px}
+@media (max-width:640px){.top .icon{width:34px;height:34px}.top .icon.lang{width:auto}}
+/* Bouton « activé » : le logo garde sa couleur, un contour vert le signale */
+:root .top .icon[aria-pressed="true"]{color:var(--ink);background:var(--s2);border:3px solid var(--g)}
+/* Boîte de dialogue de l'alarme */
+.dlg{position:fixed;left:0;top:0;right:0;bottom:0;z-index:9999;display:none;align-items:center;justify-content:center;background:rgba(7,11,18,.82);padding:16px}
+.dlg.show{display:flex}
+.dlg-box{background:var(--bg);color:var(--ink);border:2px solid var(--w);border-radius:var(--r);padding:18px;width:100%;max-width:340px;text-align:center}
+.dlg-box h3{font-size:1.05rem;margin-bottom:6px}
+.dlg-box p{font-size:.88rem;margin-bottom:10px}
+.dlg-box .step{justify-content:center;gap:12px;margin-bottom:16px}
+.dlg-box .step button{width:48px;height:48px;font-size:1.3rem}
+.dlg-btns{display:flex;justify-content:center;flex-wrap:wrap;gap:10px}
+.dlg-btns .chip{min-height:44px;padding:8px 18px;white-space:normal}
+.dlg-btns #dlgOk{background:var(--w);color:var(--on);border-color:var(--w);font-weight:700}
 </style>
 </head>
 <body>
@@ -192,12 +228,27 @@ input.chip{color:var(--ink);font-family:inherit;min-width:140px;max-width:100%}
     <div class="date" id="date"></div>
   </div>
   <div class="controls">
-    <select id="langs" aria-label="Langue"></select>
-    <select id="themes" aria-label="Couleurs"></select>
-    <button class="icon" id="night" aria-label="Mode nuit" title="Mode nuit">◐</button>
-    <button class="icon" id="sep" aria-label="Pages dédiées" title="Pages dédiées">☰</button>
-    <a class="icon" href="/offline.html" download="dashboard-solea-hors-ligne.html" id="dlLink" aria-label="Télécharger version hors ligne" title="Télécharger version hors ligne" style="text-decoration:none">⤓</a>
-    <button class="icon" id="fs" aria-label="Plein écran" title="Plein écran">⛶</button>
+    <span class="icon pick lang" id="langBox" title="Langue">
+      <svg class="ic" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M3 1.5h9a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H7l-3.500 3v-3H3a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2z" style="stroke-width:1.6"/>
+        <path d="M4.500 10l3-6.300 3 6.300M5.600 8h3.800" style="stroke-width:1.6"/>
+        <path d="M12 9.500h9a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-.5v3L17 20.500h-5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2z" style="fill:currentColor;stroke:var(--bg);stroke-width:1.200"/>
+        <path d="M16.500 11.700v1.600M12.800 13.500h7.400M18.800 13.700c-.8 2.500-2.800 4.3-5.500 5.100M14.200 13.700c.8 2.500 2.800 4.3 5.500 5.100" style="stroke:var(--bg);stroke-width:1.500"/>
+      </svg>
+      <b id="langCode">FR</b>
+      <select id="langs" aria-label="Langue"></select>
+    </span>
+    <span class="icon pick" id="themeBox" title="Couleurs">
+      <svg class="ic" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M12 3a9 9 0 1 0 0 18c1.5 0 2-1 1.500-2.2-.6-1.400.2-2.8 1.800-2.800H18a3 3 0 0 0 3-3c0-5.500-4-10-9-10z"/>
+        <path d="M7.500 12h.01M9.500 7.800h.01M14.500 7.800h.01" style="stroke-width:3.2"/>
+      </svg>
+      <select id="themes" aria-label="Couleurs"></select>
+    </span>
+    <button class="icon" id="night" aria-label="Mode nuit" title="Mode nuit"></button>
+    <button class="icon" id="sep" aria-label="Pages dédiées" title="Pages dédiées"><svg class="ic" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+    <a class="icon" href="/offline.html" download="dashboard-solea-hors-ligne.html" id="dlLink" aria-label="Télécharger version hors ligne" title="Télécharger version hors ligne" style="text-decoration:none"><svg class="ic" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></a>
+    <button class="icon" id="fs" aria-label="Plein écran" title="Plein écran"><svg class="ic" viewBox="0 0 24 24"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></svg></button>
   </div>
 </header>
 <div class="fs-banner" id="fsBanner"><span id="fsMsg">Plein écran automatique bloqué par le navigateur : cliquez pour activer.</span><button class="chip" id="fsEnable">Activer</button></div>
@@ -206,7 +257,16 @@ input.chip{color:var(--ink);font-family:inherit;min-width:140px;max-width:100%}
   <button class="chip" id="alarmStop">Arrêter la sonnerie</button>
 </div>
 <div class="alarm-strip" id="alarmStrip"></div>
-<div class="demo" id="demobar"><i></i><span id="etat">Connexion…</span></div>
+<div class="demo" id="demobar"><i></i><span id="etat">…</span></div>
+<div class="dlg" id="alarmDlg" role="dialog" aria-modal="true" aria-labelledby="dlgTitle">
+  <div class="dlg-box">
+    <h3 id="dlgTitle"></h3>
+    <p><b id="dlgLine"></b></p>
+    <p id="dlgHint"></p>
+    <div class="step"><button id="dlgLess">−</button><output id="dlgVal">0 min</output><button id="dlgMore">+</button></div>
+    <div class="dlg-btns"><button class="chip" id="dlgCancel"></button><button class="chip" id="dlgOk"></button></div>
+  </div>
+</div>
 <nav class="tabs" id="tabs" aria-label="Pages">
   <button class="chip" data-page="dash">Transports</button>
   <button class="chip" data-page="wx">Météo</button>
@@ -263,6 +323,30 @@ input.chip{color:var(--ink);font-family:inherit;min-width:140px;max-width:100%}
 var $=function(i){return document.getElementById(i)};
 var S=function(k,d){try{var v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}};
 var W=function(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+/* Écrit dans la page seulement si le texte change (moins de redessins) */
+var T=function(el,s){s=String(s);if(el&&el.textContent!==s)el.textContent=s};
+
+var CLOUD='M7 18h10a4 4 0 0 0 .5-8A6 6 0 0 0 6 9.5 4.3 4.3 0 0 0 7 18z';
+var SMALL='M7 15h10a3.5 3.5 0 0 0 .4-7A5.5 5.5 0 0 0 6.7 8 3.6 3.6 0 0 0 7 15z';
+var STAR='M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9z';
+var PATHS={
+ auto:'<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" style="fill:currentColor"/>',
+ moon:'<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/>',
+ sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19"/>',
+ bell:'<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/>',
+ solo:'<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>',
+ swap:'<path d="M20 8H5l4-4M4 16h15l-4 4"/>',
+ star:'<path d="'+STAR+'"/>',
+ close:'<path d="M6 6l12 12M18 6L6 18"/>',
+ circle:'<circle cx="12" cy="12" r="8"/>',
+ partly:'<circle cx="8" cy="7" r="3"/><path d="M8 1.5v1M2.5 7h1M4 3l.8.8M12 3l-.8.8"/><path d="M9 20h8a3.5 3.5 0 0 0 .4-7A5 5 0 0 0 8 12.5 3.8 3.8 0 0 0 9 20z"/>',
+ cloud:'<path d="'+CLOUD+'"/>',
+ fog:'<path d="M4 8h16M3 12h14M7 16h14M5 20h10"/>',
+ rain:'<path d="'+SMALL+'"/><path d="M8 18l-1 3M13 18l-1 3M18 18l-1 3"/>',
+ snow:'<path d="'+SMALL+'"/><path d="M8 19h.01M12 21h.01M16 19h.01"/>',
+ storm:'<path d="'+SMALL+'"/><path d="M13 14l-3 5h4l-3 4"/>'
+};
+function ic(n,full){return '<svg class="ic'+(full?' f':'')+'" viewBox="0 0 24 24" aria-hidden="true">'+PATHS[n]+'</svg>'}
 
 /* 10 langues les plus parlées par les touristes en Alsace (FR, DE, EN, CH/gsw, NL, IT, ES, ZH, PL, PT) */
 var LANGS=[
@@ -290,14 +374,36 @@ var I18N={
   pt:{title:'Dashboard Soléa',transport:'Transportes',all:'Tudo',train:'Comboio',tram:'Elétrico',bus:'Autocarro',weather:'Meteorologia',today:'Hoje',tomorrow:'Amanhã',walk:'A pé até à paragem',solo:'Apenas uma linha:',showAll:'Mostrar tudo',more:'Outras linhas',moreHint:'toque na estrela para favoritar',noFav:'Sem favoritos para este filtro.',to:'para',allDirs:'todas as direções',cancelled:'suprimido',delay:'Atraso',early:'Adiantado',now:'Saia agora para o',leaveIn:'Saia em',noWalk:'Sem partida acessível a pé.',noDep:'Sem partidas',unavail:'Horários indisponíveis',live:'tempo real',offline:'horário offline',sched:'previsto',statusOk:'Horários, tempo real e alertas ✓',statusOff:'Offline — horários previstos',statusDown:'Servidor inacessível.',fsHint:'Ecrã inteiro bloqueado: clique para ativar.',fsBtn:'Ativar',space:'Meu espaço',lockMsg:'Introduza o código para ver eventos e tarefas.',codePh:'Código',open:'Abrir',tasks:'Tarefas de hoje',newTaskPh:'Nova tarefa',add:'Adicionar',events:'Eventos',lock:'Bloquear',noEvents:'Nada previsto hoje.',noTasks:'Sem tarefas para hoje.',rainTip:'Chuva provável: leve guarda-chuva.',coolTip:'Vai estar fresco: leve casaco.',dryTip:'Sem chuva prevista.',rel:'Fiabilidade',src:'Fontes',traffic:'alertas de trânsito',network:'Rede Soléa',multi:'Várias linhas',wxUnavail:'Meteorologia indisponível.',dayTag:'amanhã'}
 };
 
-var THEMES=[['signal','Signalétique'],['neon','Néon'],['led','Tableau LED'],['brut','Brutaliste'],['verre','Verre'],['retro','Rétro arcade'],['edito','Éditorial'],['foret','Forêt'],['terminal','Terminal'],['pastel','Pastel']];
+/* Infobulles, dialogues, météo et noms des thèmes : même ordre que XKEYS */
+var XKEYS='nAuto nOn nOff pages dl fsT langT colorsT alarmT onlyT dirT favT lessT moreT prevM nextM doneT alarmOffT stopRing alarmHint cancelBtn departIn departure city connecting filterBy dayT badCode tooMany noConfig w0 w1 w2 w3 w4 w5 w6 w7 w8 w9 lv0 lv1 lv2 th_signal th_neon th_led th_brut th_verre th_retro th_edito th_foret th_terminal th_pastel'.split(' ');
+var XTR={
+ fr:'Nuit automatique|Mode nuit activé|Mode jour|Pages dédiées|Télécharger la version hors ligne|Plein écran|Langue|Couleurs|Alarme de départ|Afficher seulement cette ligne|Changer de direction|Favori|Moins de marche|Plus de marche|Mois précédent|Mois suivant|Marquer comme terminée|Désactiver l’alarme|Arrêter la sonnerie|Marge avant de partir, en plus de la marche|Annuler|départ dans|Départ|Ville|Connexion…|Filtrer par mode|Jour|Code incorrect.|Trop d’essais : réessayez dans 15 minutes.|Ajoutez APP_CODE (6 caractères min.) dans la configuration serveur.|Dégagé|Clair|Nuageux|Couvert|Brouillard|Bruine|Pluie|Neige|Averses|Orage|faible|moyen|élevé|Signalétique|Néon|Tableau LED|Brutaliste|Verre|Rétro arcade|Éditorial|Forêt|Terminal|Pastel',
+ de:'Nachtmodus automatisch|Nachtmodus an|Tagmodus|Getrennte Seiten|Offline-Version herunterladen|Vollbild|Sprache|Farben|Abfahrtsalarm|Nur diese Linie anzeigen|Richtung wechseln|Favorit|Weniger Fußweg|Mehr Fußweg|Voriger Monat|Nächster Monat|Als erledigt markieren|Alarm ausschalten|Klingeln stoppen|Zeitpuffer zusätzlich zum Fußweg|Abbrechen|Abfahrt in|Abfahrt|Stadt|Verbinden…|Nach Verkehrsmittel filtern|Tag|Falscher Code.|Zu viele Versuche: in 15 Minuten erneut versuchen.|APP_CODE (mind. 6 Zeichen) in der Serverkonfiguration ergänzen.|Klar|Heiter|Wolkig|Bedeckt|Nebel|Nieselregen|Regen|Schnee|Schauer|Gewitter|niedrig|mittel|hoch|Leitsystem|Neon|LED-Tafel|Brutalismus|Glas|Retro-Arcade|Editorial|Wald|Terminal|Pastell',
+ en:'Automatic night mode|Night mode on|Day mode|Separate pages|Download offline version|Full screen|Language|Colors|Departure alarm|Show only this line|Change direction|Favorite|Shorter walk|Longer walk|Previous month|Next month|Mark as done|Turn off alarm|Stop ringing|Extra time before leaving, on top of the walk|Cancel|departs in|Departure|City|Connecting…|Filter by type|Day|Wrong code.|Too many attempts: try again in 15 minutes.|Add APP_CODE (6 characters min.) to the server settings.|Clear|Mostly clear|Partly cloudy|Overcast|Fog|Drizzle|Rain|Snow|Showers|Thunderstorm|low|medium|high|Signage|Neon|LED board|Brutalist|Glass|Retro arcade|Editorial|Forest|Terminal|Pastel',
+ ch:'Nàchtmodus àutomàtisch|Nàchtmodus ààn|Dàgmodus|Getrennti Sitte|Offline-Version ràblàde|Vollbìld|Sproch|Fàrwe|Àbfàhrtsalàrm|Nùr die Lìnie zeige|Rìchtung wechsle|Fàvorit|Weniger z’Fuess|Meh z’Fuess|Letschter Monet|Nächschter Monet|Àls fertig màrkiere|Àlàrm üsmàche|Klìngle stoppe|Zitpuffer zuem Fuesswäg|Àbbräche|Àbfàhrt ìn|Àbfàhrt|Stàdt|Verbìnde…|Noch Verkehrsmittel filtere|Dàg|Fàlscher Code.|Zu viel Versüech: ìn 15 Minütte nochemol.|APP_CODE (6 Zeiche min.) ìn d’Servereinstellunge ìntràge.|Klàr|Heiter|Wolkig|Bedeckt|Nàwel|Niesel|Räge|Schnee|Schüür|Gwitter|schwàch|mìttel|hoch|Wäschilder|Neon|LED-Tàfel|Brütal|Glàs|Retro-Spiel|Zittung|Wàld|Terminal|Pàschtell',
+ nl:'Nachtmodus automatisch|Nachtmodus aan|Dagmodus|Aparte pagina’s|Offline versie downloaden|Volledig scherm|Taal|Kleuren|Vertrekalarm|Alleen deze lijn tonen|Richting wijzigen|Favoriet|Minder lopen|Meer lopen|Vorige maand|Volgende maand|Als klaar markeren|Alarm uitzetten|Geluid stoppen|Extra tijd bovenop de wandeling|Annuleren|vertrek over|Vertrek|Stad|Verbinden…|Filteren op type|Dag|Onjuiste code.|Te veel pogingen: probeer over 15 minuten opnieuw.|Voeg APP_CODE (min. 6 tekens) toe aan de serverinstellingen.|Onbewolkt|Licht bewolkt|Half bewolkt|Bewolkt|Mist|Motregen|Regen|Sneeuw|Buien|Onweer|laag|gemiddeld|hoog|Bewegwijzering|Neon|LED-bord|Brutalistisch|Glas|Retro arcade|Redactioneel|Bos|Terminal|Pastel',
+ it:'Modalità notte automatica|Modalità notte attiva|Modalità giorno|Pagine separate|Scarica la versione offline|Schermo intero|Lingua|Colori|Allarme partenza|Mostra solo questa linea|Cambia direzione|Preferito|Meno a piedi|Più a piedi|Mese precedente|Mese successivo|Segna come fatto|Disattiva allarme|Ferma la suoneria|Margine in più rispetto al tragitto a piedi|Annulla|parte tra|Partenza|Città|Connessione…|Filtra per mezzo|Giorno|Codice errato.|Troppi tentativi: riprova tra 15 minuti.|Aggiungi APP_CODE (min. 6 caratteri) nella configurazione del server.|Sereno|Poco nuvoloso|Nuvoloso|Coperto|Nebbia|Pioviggine|Pioggia|Neve|Rovesci|Temporale|bassa|media|alta|Segnaletica|Neon|Tabellone LED|Brutalista|Vetro|Arcade retrò|Editoriale|Foresta|Terminale|Pastello',
+ es:'Modo noche automático|Modo noche activado|Modo día|Páginas separadas|Descargar versión sin conexión|Pantalla completa|Idioma|Colores|Alarma de salida|Mostrar solo esta línea|Cambiar dirección|Favorito|Menos caminata|Más caminata|Mes anterior|Mes siguiente|Marcar como hecha|Desactivar alarma|Parar el sonido|Margen extra además del trayecto a pie|Cancelar|sale en|Salida|Ciudad|Conectando…|Filtrar por tipo|Día|Código incorrecto.|Demasiados intentos: vuelve a probar en 15 minutos.|Añade APP_CODE (mín. 6 caracteres) en la configuración del servidor.|Despejado|Poco nuboso|Nuboso|Cubierto|Niebla|Llovizna|Lluvia|Nieve|Chubascos|Tormenta|baja|media|alta|Señalética|Neón|Panel LED|Brutalista|Cristal|Arcade retro|Editorial|Bosque|Terminal|Pastel',
+ zh:'自动夜间模式|夜间模式已开启|日间模式|分页显示|下载离线版本|全屏|语言|颜色主题|发车提醒|仅显示此线路|切换方向|收藏|减少步行时间|增加步行时间|上个月|下个月|标记为完成|关闭提醒|停止铃声|步行时间之外的预留时间|取消|即将发车|发车|城市|正在连接…|按类型筛选|日期|密码错误。|尝试次数过多，请15分钟后再试。|请在服务器配置中添加 APP_CODE（至少6个字符）。|晴|大部晴朗|多云|阴|雾|毛毛雨|雨|雪|阵雨|雷暴|低|中|高|导视牌|霓虹|LED 显示屏|粗野主义|玻璃|复古街机|杂志风|森林|终端|粉彩',
+ pl:'Tryb nocny automatyczny|Tryb nocny włączony|Tryb dzienny|Osobne strony|Pobierz wersję offline|Pełny ekran|Język|Kolory|Alarm odjazdu|Pokaż tylko tę linię|Zmień kierunek|Ulubione|Krótsze dojście|Dłuższe dojście|Poprzedni miesiąc|Następny miesiąc|Oznacz jako wykonane|Wyłącz alarm|Zatrzymaj dzwonek|Zapas czasu oprócz dojścia|Anuluj|odjazd za|Odjazd|Miasto|Łączenie…|Filtruj według typu|Dzień|Błędny kod.|Zbyt wiele prób: spróbuj za 15 minut.|Dodaj APP_CODE (min. 6 znaków) w konfiguracji serwera.|Bezchmurnie|Prawie pogodnie|Częściowe zachmurzenie|Pochmurno|Mgła|Mżawka|Deszcz|Śnieg|Przelotne opady|Burza|niska|średnia|wysoka|Tablice informacyjne|Neon|Tablica LED|Brutalizm|Szkło|Retro arcade|Magazynowy|Las|Terminal|Pastel',
+ pt:'Modo noturno automático|Modo noturno ativado|Modo diurno|Páginas separadas|Transferir versão offline|Ecrã inteiro|Idioma|Cores|Alarme de partida|Mostrar só esta linha|Mudar de direção|Favorito|Menos a pé|Mais a pé|Mês anterior|Mês seguinte|Marcar como concluída|Desativar alarme|Parar o toque|Margem extra além do percurso a pé|Cancelar|parte em|Partida|Cidade|A ligar…|Filtrar por tipo|Dia|Código incorreto.|Demasiadas tentativas: tente daqui a 15 minutos.|Adicione APP_CODE (mín. 6 caracteres) na configuração do servidor.|Céu limpo|Pouco nublado|Nublado|Encoberto|Nevoeiro|Chuvisco|Chuva|Neve|Aguaceiros|Trovoada|baixa|média|alta|Sinalética|Néon|Painel LED|Brutalista|Vidro|Arcada retro|Editorial|Floresta|Terminal|Pastel'
+};
+Object.keys(XTR).forEach(function(l){XTR[l].split('|').forEach(function(v,i){I18N[l][XKEYS[i]]=v})});
+var THEMES=['signal','neon','led','brut','verre','retro','edito','foret','terminal','pastel'];
+function tip(el,label){if(!el)return;el.title=label;el.setAttribute('aria-label',label)}
+function tipAttr(label){return ' title="'+esc(label)+'" aria-label="'+esc(label)+'"'}
 var LINES=[['ter-st','TER','train','Mulhouse-Ville',8,1],['ter-ba','TER','train','Mulhouse-Ville',8,1],['ter-be','TER','train','Mulhouse-Ville',8,0],
  ['t1','Tram 1','tram','Porte Jeune',4,1],['t2','Tram 2','tram','Porte Jeune',4,0],['t3','Tram 3','tram','Porte Jeune',4,1],['t1r','Tram 1','tram','République',3,1],
  ['c6','Bus C6','bus','Anvers',3,0],['c7','Bus C7','bus','Anvers',3,1],['b16','Bus 16','bus','Anvers',3,0],
  ['g5','Bus C5','bus','Gare Centrale',5,0],['g7','Bus C7','bus','Gare Centrale',5,0],['g10','Bus 10','bus','Gare Centrale',5,0],['g11','Bus 11','bus','Gare Centrale',5,0]]
  .map(function(a){return{id:a[0],line:a[1],type:a[2],stop:a[3],walk:a[4],pin:a[5],dir:null}});
 var TERN={'ter-st':'Strasbourg','ter-ba':'Bâle · Saint-Louis','ter-be':'Belfort'};
-var lang=S('lang','fr');if(!I18N[lang])lang='fr';
+/* À l'ouverture : langue de l'appareil. Un choix manuel dure jusqu'à la fermeture de la page. */
+function deviceLang(){var l=navigator.languages&&navigator.languages.length?navigator.languages:[navigator.language||''];
+ for(var i=0;i<l.length;i++){var c=String(l[i]).toLowerCase().split('-')[0];if(c==='gsw'||c==='als')return 'ch';if(c!=='ch'&&I18N.hasOwnProperty(c))return c}
+ return 'en'}
+var lang='';try{lang=sessionStorage.getItem('lang')}catch(e){}
+if(!I18N.hasOwnProperty(lang))lang=deviceLang();
 var filter='all',st=S('st3',{}),by={},solo=S('solo',''),sep=S('sep',false),page=S('page','dash'),city=S('city','Mulhouse'),dayI=0;
 var LIVE=null,ALERTS=[],STATUS={},WDATA=null,OFFLINE=false,PLAN=window.__OFFLINE_PLAN__||S('plan_v1',null);
 LINES.forEach(function(l){by[l.id]=l;var o=st[l.id];if(o){l.pin=o.pin;l.walk=o.walk;l.dir=o.dir}});
@@ -311,7 +417,9 @@ function localeOf(){var m=LANGS.find(function(x){return x[0]===lang});return m?m
 function applyLang(){
   document.documentElement.lang=lang==='ch'?'de-CH':lang;
   document.title=tr('title');
+ T($('langCode'),lang.toUpperCase());
   $('ht').textContent=tr('transport');
+ $('hw').textContent=tr('weather');
   document.querySelector('[data-f="all"]').textContent=tr('all');
   document.querySelector('[data-f="train"]').textContent=tr('train');
   document.querySelector('[data-f="tram"]').textContent=tr('tram');
@@ -326,12 +434,27 @@ function applyLang(){
   $('unlockBtn').textContent=tr('open');
   $('ht2').textContent=tr('tasks');
   $('newtask').placeholder=tr('newTaskPh');
+ $('newtask').setAttribute('aria-label',tr('newTaskPh'));
+ $('code').setAttribute('aria-label',tr('codePh'));
+ $('tabs').setAttribute('aria-label',tr('pages'));
   $('addTaskBtn').textContent=tr('add');
   $('hcEv').textContent=tr('events');
   $('lock').textContent=tr('lock');
   $('fsMsg').textContent=tr('fsHint');
   $('fsEnable').textContent=tr('fsBtn');
-  var tabs=document.querySelectorAll('#tabs button');
+  tip($('langBox'),tr('langT'));$('langs').setAttribute('aria-label',tr('langT'));
+ tip($('themeBox'),tr('colorsT'));$('themes').setAttribute('aria-label',tr('colorsT'));
+ $('themes').innerHTML=THEMES.map(function(t){return '<option value="'+t+'">'+esc(tr('th_'+t))+'</option>'}).join('');
+ $('themes').value=document.documentElement.dataset.m;
+ tip($('sep'),tr('pages'));tip($('dlLink'),tr('dl'));tip($('fs'),tr('fsT'));applyNight();
+ tip($('prev'),tr('prevM'));tip($('next'),tr('nextM'));
+ $('city').placeholder=tr('city');$('city').setAttribute('aria-label',tr('city'));
+ document.querySelector('[data-f]').parentNode.setAttribute('aria-label',tr('filterBy'));
+ $('wd0').parentNode.setAttribute('aria-label',tr('dayT'));
+ $('alarmStop').textContent=tr('stopRing');
+ $('dlgTitle').textContent=tr('alarmT');$('dlgHint').textContent=tr('alarmHint');$('dlgCancel').textContent=tr('cancelBtn');$('dlgOk').textContent=tr('fsBtn');
+ if(PERSO)drawTasks();
+ var tabs=document.querySelectorAll('#tabs button');
   if(tabs[0])tabs[0].textContent=tr('transport');
   if(tabs[1])tabs[1].textContent=tr('weather');
   if(tabs[2])tabs[2].textContent=tr('events');
@@ -397,15 +520,15 @@ function drawTraffic(){
 function card(l){
  return '<article class="card '+l.type+'" data-id="'+l.id+'">'
  +'<div class="head"><span class="badge">'+esc(l.line)+'</span><h3><span data-k="dest">'+esc(destTitle(l))+'</span><small class="stop-sub">'+esc(l.stop)+'</small></h3><span class="acts">'
- +'<button class="pin" data-solo="'+l.id+'" aria-pressed="'+(solo===l.id)+'" aria-label="'+esc(l.line)+'">◎</button>'
- +'<button class="pin" data-flip="'+l.id+'" aria-label="⇄">⇄</button>'
- +'<button class="pin" data-pin="'+l.id+'" aria-label="★">'+(l.pin?'★':'☆')+'</button></span></div>'
+ +'<button class="pin" data-solo="'+l.id+'" aria-pressed="'+(solo===l.id)+'"'+tipAttr(tr('onlyT'))+'>'+ic('solo')+'</button>'
+ +'<button class="pin" data-flip="'+l.id+'" '+tipAttr(tr('dirT'))+'>'+ic('swap')+'</button>'
+ +'<button class="pin" data-pin="'+l.id+'" '+tipAttr(tr('favT'))+'>'+ic('star',l.pin)+'</button></span></div>'
  +'<div class="hero" data-k="hero"></div><div class="msg" data-k="msg"></div><p class="go" data-k="go"></p><ol class="next" data-k="list"></ol>'
- +'<div class="walk"><span>'+esc(tr('walk'))+'</span><div class="step"><button data-d="-1" aria-label="-1">−</button><output data-k="walk"></output><button data-d="1" aria-label="+1">+</button></div></div></article>';
+ +'<div class="walk"><span>'+esc(tr('walk'))+'</span><div class="step"><button data-d="-1"'+tipAttr(tr('lessT'))+'>−</button><output data-k="walk"></output><button data-d="1"'+tipAttr(tr('moreT'))+'>+</button></div></div></article>';
 }
 function row(l){
  return '<div class="row '+l.type+'" data-id="'+l.id+'"><span class="badge">'+esc(l.line)+'</span><span class="rs"><b data-k="rd">'+esc(destTitle(l))+'</b> · '+esc(l.stop)+'</span><span class="rn" data-k="rn"></span>'
- +'<button class="pin" data-solo="'+l.id+'" aria-label="◎">◎</button><button class="pin" data-pin="'+l.id+'" aria-label="★">☆</button></div>';
+ +'<button class="pin" data-solo="'+l.id+'" '+tipAttr(tr('onlyT'))+'>'+ic('solo')+'</button><button class="pin" data-pin="'+l.id+'"'+tipAttr(tr('favT'))+'>'+ic('star')+'</button></div>';
 }
 function build(){var p='',s='',n=0;
  if(solo&&!by[solo])solo='';
@@ -416,33 +539,34 @@ function build(){var p='',s='',n=0;
  $('moreSum').innerHTML=esc(tr('more'))+' (<span id="moreN">'+n+'</span>) — '+esc(tr('moreHint'));
  tick()}
 function tick(){var now=Date.now();
- $('clock').textContent=hhmm(now);
- $('date').textContent=new Date(now).toLocaleDateString(localeOf(),{weekday:'short',day:'numeric',month:'short'});
+ T($('clock'),hhmm(now));
+ T($('date'),new Date(now).toLocaleDateString(localeOf(),{weekday:'short',day:'numeric',month:'short'}));
  document.querySelectorAll('[data-id]').forEach(function(c){
   var l=by[c.dataset.id],all=deps(l,now),ok=all.filter(function(x){return !x.x}),first=ok[0],q=function(k){return c.querySelector('[data-k="'+k+'"]')};
   var cancel=all.filter(function(x){return x.x&&(!first||x.t<=first.t)}).slice(0,2),al=alertsFor(l.id),n=first?late(first):0;
   var none=LIVE===null?tr('unavail'):tr('noDep');
-  if(!c.classList.contains('card')){q('rd').textContent=destTitle(l);
+  if(!c.classList.contains('card')){T(q('rd'),destTitle(l));
    var w=first&&wait(first.t-now),r=q('rn');
-   r.textContent=(first?dayTag(first.t)+hhmm(first.t)+' · '+w.join(' ')+(n?' ('+signed(n)+')':''):none)+(cancel.length?' · '+hhmm(cancel[0].t)+' '+tr('cancelled'):'')+(al.length?' !':'');
+   T(r,(first?dayTag(first.t)+hhmm(first.t)+' · '+w.join(' ')+(n?' ('+signed(n)+')':''):none)+(cancel.length?' · '+hhmm(cancel[0].t)+' '+tr('cancelled'):'')+(al.length?' !':''));
    r.classList.toggle('pb',!!(n||cancel.length||al.length));return}
-  q('dest').textContent=destTitle(l);q('walk').textContent=l.walk+' min';
+  T(q('dest'),destTitle(l));T(q('walk'),l.walk+' min');
   var msg='';
   cancel.forEach(function(x){msg+='<p class="go late"><s>'+hhmm(x.t)+'</s> '+esc(tr('cancelled'))+'.</p>'});
   if(n>0)msg+='<p class="go late">'+esc(tr('delay'))+' +'+n+' min : '+hhmm(first.t)+'.</p>';
   if(n<0)msg+='<p class="go late">'+esc(tr('early'))+' '+signed(n)+' : '+hhmm(first.t)+'.</p>';
   al.forEach(function(a){msg+=alertHtml(a)});put(q('msg'),msg);
-  var g=q('go');g.className='go';
-  if(!first){put(q('hero'),'<span class="sub">'+esc(none)+'</span>');g.hidden=true;q('list').innerHTML='';return}
+  var g=q('go');
+  if(!first){put(q('hero'),'<span class="sub">'+esc(none)+'</span>');g.hidden=true;put(q('list'),'');return}
   var w2=wait(first.t-now),src=first.rt?tr('live'):(OFFLINE?tr('offline'):tr('sched'));
   put(q('hero'),'<b>'+w2[0]+'</b><span class="sub">'+(w2[1]?w2[1]+' · ':'')+dayTag(first.t)+hhmm(first.t)+(n?' '+was(first):'')+' · '+esc(src)+'</span>');
   var walk=l.walk*60000,i=0;while(i<ok.length&&ok[i].t-now<walk)i++;
-  var target=ok[i];g.hidden=false;
-  if(!target){g.textContent=tr('noWalk');g.classList.add('late')}
+  var target=ok[i],txt,cls='go';g.hidden=false;
+  if(!target){txt=tr('noWalk');cls='go late'}
   else{var left=Math.floor((target.t-now-walk)/60000);
-   if(left<1){g.textContent=tr('now')+' '+hhmm(target.t)+'.';g.classList.add('now')}
-   else g.textContent=tr('leaveIn')+' '+wait(left*60000).join(' ').trim()+' · '+dayTag(target.t)+hhmm(target.t)+'.'}
-  q('list').innerHTML=ok.slice(1,4).map(function(x){var m=late(x);return '<li><span>'+dayTag(x.t)+hhmm(x.t)+'</span>'+(m?' '+was(x)+' <span class="pb">'+signed(m)+'</span>':'')+'</li>'}).join('')});
+   if(left<1){txt=tr('now')+' '+hhmm(target.t)+'.';cls='go now'}
+   else txt=tr('leaveIn')+' '+wait(left*60000).join(' ').trim()+' · '+dayTag(target.t)+hhmm(target.t)+'.'}
+  if(g.className!==cls)g.className=cls;T(g,txt);
+  put(q('list'),ok.slice(1,4).map(function(x){var m=late(x);return '<li><span>'+dayTag(x.t)+hhmm(x.t)+'</span>'+(m?' '+was(x)+' <span class="pb">'+signed(m)+'</span>':'')+'</li>'}).join(''))});
  drawTraffic()}
 
 function fetchSchedule(){
@@ -466,17 +590,17 @@ function fetchLive(){
 }
 
 /* Sélecteur de langue */
-$('langs').innerHTML=LANGS.map(function(l){return '<option value="'+l[0]+'">🌐 '+l[1]+'</option>'}).join('');
+var NOMS={fr:'Français',de:'Deutsch',en:'English',ch:'Alsacien / Suisse',nl:'Nederlands',it:'Italiano',es:'Español',zh:'中文',pl:'Polski',pt:'Português'};
+$('langs').innerHTML=LANGS.map(function(l){return '<option value="'+l[0]+'">'+l[1]+' · '+NOMS[l[0]]+'</option>'}).join('');
 $('langs').value=lang;
-$('langs').onchange=function(){lang=this.value;W('lang',lang);applyLang()};
+$('langs').onchange=function(){lang=this.value;try{sessionStorage.setItem('lang',lang)}catch(e){}applyLang();fetchLive()};
 
 /* Couleurs, nuit, pages, plein écran automatique */
 function setTheme(m){document.documentElement.dataset.m=m;W('theme',m);$('themes').value=m}
-$('themes').innerHTML=THEMES.map(function(t){return '<option value="'+t[0]+'">'+t[1]+'</option>'}).join('');
 $('themes').onchange=function(){setTheme(this.value)};
 setTheme(S('theme',matchMedia('(prefers-color-scheme:dark)').matches?'neon':'foret'));
-var NM=S('night','auto'),NI={auto:'◐',on:'☾',off:'☀'},NL={auto:'Nuit auto',on:'Nuit ON',off:'Nuit OFF'};
-function applyNight(){var h=new Date().getHours(),on=NM==='on'||(NM==='auto'&&(h>=21||h<6));document.documentElement.dataset.night=on?'1':'0';$('night').textContent=NI[NM];$('night').title=NL[NM];$('night').setAttribute('aria-label',NL[NM])}
+var NM=S('night','auto'),NI={auto:'auto',on:'moon',off:'sun'},NL={auto:'nAuto',on:'nOn',off:'nOff'};
+function applyNight(){var h=new Date().getHours(),on=NM==='on'||(NM==='auto'&&(h>=21||h<6));document.documentElement.dataset.night=on?'1':'0';put($('night'),ic(NI[NM]));tip($('night'),tr(NL[NM]))}
 $('night').onclick=function(){NM=NM==='auto'?'on':NM==='on'?'off':'auto';W('night',NM);applyNight()};
 function viewApply(){var r=document.documentElement;r.dataset.sep=sep?'1':'0';r.dataset.page=page;$('sep').setAttribute('aria-pressed',sep);document.querySelectorAll('#tabs button').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.page===page)});W('page',page)}
 function requestFs(){
@@ -498,9 +622,9 @@ window.addEventListener('load',function(){
 });
 
 /* Météo */
-function wm(c){return c<1?['☀','Dégagé']:c<2?['🌤','Clair']:c<3?['⛅','Nuageux']:c<4?['☁','Couvert']:c<49?['〰','Brouillard']:c<58?['☔','Bruine']:c<68?['☔','Pluie']:c<78?['❄','Neige']:c<83?['☔','Averses']:c<87?['❄','Neige']:['⚡','Orage']}
+function wm(c){return c<1?['sun','w0']:c<2?['partly','w1']:c<3?['partly','w2']:c<4?['cloud','w3']:c<49?['fog','w4']:c<58?['rain','w5']:c<68?['rain','w6']:c<78?['snow','w7']:c<83?['rain','w8']:c<87?['snow','w7']:['storm','w9']}
 var LV={'faible':0,'moyen':1,'élevé':2};
-function noW(){$('wx').innerHTML='<p class="empty">'+esc(tr('wxUnavail'))+'</p>'}
+function noW(){$('hw').textContent=tr('weather');$('wx').innerHTML='<p class="empty">'+esc(tr('wxUnavail'))+'</p>'}
 function drawW(w){var hs=w.hourly,i0=0,i,td=w.now.slice(0,10),tm='';
  for(i=0;i<hs.length;i++){if(hs[i].t>=w.now){i0=i;break}}
  for(i=0;i<hs.length;i++){if(hs[i].t.slice(0,10)>td){tm=hs[i].t.slice(0,10);break}}
@@ -511,10 +635,10 @@ function drawW(w){var hs=w.hourly,i0=0,i,td=w.now.slice(0,10),tm='';
  var mn=99,mx=-99,lv=2,maxr=0,hh='';
  hs.forEach(function(x){if(x.t.slice(0,10)===day){mn=Math.min(mn,x.temp);mx=Math.max(mx,x.temp)}});
  list.forEach(function(x){lv=Math.min(lv,LV[x.agree]);var p=x.n?Math.round(x.rain/x.n*100):0;maxr=Math.max(maxr,p);
-  hh+='<div class="hr"><small>'+(+x.t.slice(11,13))+' h</small><span>'+wm(x.code)[0]+'</span><b>'+Math.round(x.temp)+'°</b><div class="bar"><i style="height:'+Math.max(p,4)+'%"></i></div><small>'+x.rain+'/'+x.n+'</small></div>'});
+  hh+='<div class="hr"><small>'+(+x.t.slice(11,13))+' h</small><span>'+ic(wm(x.code)[0])+'</span><b>'+Math.round(x.temp)+'°</b><div class="bar"><i style="height:'+Math.max(p,4)+'%"></i></div><small>'+x.rain+'/'+x.n+'</small></div>'});
  var f=wm(foc.code),tip=maxr>=60?tr('rainTip'):mn<6?tr('coolTip'):tr('dryTip');
  $('hw').textContent=tr('weather')+' · '+w.city+(dayI?' · '+tr('tomorrow'):'');
- $('wx').innerHTML='<div class="wnow"><span class="wico">'+f[0]+'</span><div><div class="wt">'+Math.round(foc.temp)+'°</div><div class="wd">'+(dayI?tr('tomorrow')+' · ':'')+f[1]+' · min '+Math.round(mn)+'° / max '+Math.round(mx)+'°</div></div></div><div class="hrs" role="list">'+hh+'</div><p class="go">'+esc(tip)+'</p><p class="wd" style="margin-top:8px">'+esc(tr('rel'))+': '+esc(foc.agree)+'. '+esc(tr('src'))+': '+esc(w.source)+'.</p>'}
+ $('wx').innerHTML='<div class="wnow"><span class="wico">'+ic(f[0])+'</span><div><div class="wt">'+Math.round(foc.temp)+'°</div><div class="wd">'+(dayI?tr('tomorrow')+' · ':'')+tr(f[1])+' · min '+Math.round(mn)+'° / max '+Math.round(mx)+'°</div></div></div><div class="hrs" role="list">'+hh+'</div><p class="go">'+esc(tip)+'</p><p class="wd" style="margin-top:8px">'+esc(tr('rel'))+': '+esc(tr('lv'+LV[foc.agree]))+'. '+esc(tr('src'))+': '+esc(w.source)+'.</p>'}
 function weather(){document.querySelectorAll('[data-wd]').forEach(function(x){x.setAttribute('aria-pressed',+x.dataset.wd===dayI)});
  if(WDATA&&WDATA.query===city){drawW(WDATA);return}
  fetch('/api/weather?city='+encodeURIComponent(city)).then(function(r){return r.ok?r.json():Promise.reject()}).then(function(w){WDATA=w;drawW(w)}).catch(function(){WDATA=null;noW()})}
@@ -529,7 +653,7 @@ function eventsOn(k){var p=k.split('-'),a=new Date(+p[0],p[1]-1,+p[2]).getTime()
  return ((PERSO&&PERSO.calendar.events)||[]).filter(function(e){return e.start<b&&(e.end>a||e.start>=a)})}
 function cal(){var first=new Date(cy,cm,1),off=(first.getDay()+6)%7,days=new Date(cy,cm+1,0).getDate(),h='';
  $('hc').textContent=first.toLocaleDateString(localeOf(),{month:'long',year:'numeric'});
- ['L','M','M','J','V','S','D'].forEach(function(x){h+='<div class="dw">'+x+'</div>'});
+ for(var w=0;w<7;w++)h+='<div class="dw">'+new Date(2024,0,1+w).toLocaleDateString(localeOf(),{weekday:'narrow'})+'</div>';
  for(var i=0;i<off;i++)h+='<div></div>';
  for(var d=1;d<=days;d++){var k=cy+'-'+(cm+1)+'-'+d;
   h+='<button data-day="'+k+'" class="'+(k===key(today)?'today ':'')+(k===sel?'sel ':'')+(eventsOn(k).length?'ev':'')+'">'+d+'</button>'}
@@ -538,13 +662,13 @@ function cal(){var first=new Date(cy,cm,1),off=(first.getDay()+6)%7,days=new Dat
 function localTasks(){return S('tasks',[])}
 function drawTasks(){if(!PERSO)return;var t=PERSO.tasks,items=t.todoist?t.items:localTasks(),d0=new Date().toLocaleDateString('en-CA');
  $('tasknote').textContent=t.error||'';
- $('tasks').innerHTML=items.length?items.map(function(x){return '<li><button data-done="'+esc(x.id)+'" aria-label="✓">○</button><span class="'+(x.due&&x.due.slice(0,10)<d0?'old':'')+'">'+esc(x.content)+'</span></li>'}).join(''):'<li><span class="empty">'+esc(tr('noTasks'))+'</span></li>'}
+ $('tasks').innerHTML=items.length?items.map(function(x){return '<li><button data-done="'+esc(x.id)+'" '+tipAttr(tr('doneT'))+'>'+ic('circle')+'</button><span class="'+(x.due&&x.due.slice(0,10)<d0?'old':'')+'">'+esc(x.content)+'</span></li>'}).join(''):'<li><span class="empty">'+esc(tr('noTasks'))+'</span></li>'}
 function locked(msg){PERSO=null;['tasks','cal','evs'].forEach(function(i){$(i).innerHTML=''});$('lockbox').hidden=false;$('taskbox').hidden=true;$('calbox').hidden=true;
  if(msg)$('lockmsg').textContent=msg}
 function api(path,body){return fetch(path,{method:body?'POST':'GET',headers:{'x-code':encodeURIComponent(CODE),'content-type':'application/json'},body:body?JSON.stringify(body):undefined})
  .then(function(r){if(r.ok)return r.json();throw r.status})}
-var REFUS={401:'Code incorrect.',429:'Trop d’essais : réessayez dans 15 minutes.',503:'Ajoutez APP_CODE (6 caractères min.) dans la configuration serveur.'};
-function refused(s){if(REFUS[s]){if(s===401){CODE='';W('code','')}locked(REFUS[s])}
+var REFUS={401:'badCode',429:'tooMany',503:'noConfig'};
+function refused(s){if(REFUS[s]){if(s===401){CODE='';W('code','')}locked(tr(REFUS[s]))}
  else if(PERSO){$('tasknote').textContent=tr('unavail');}else locked(tr('statusDown'))}
 function loadPerso(){if(!CODE){locked();return}
  api('/api/perso').then(function(j){PERSO=j;W('code',CODE);$('lockbox').hidden=true;$('taskbox').hidden=false;$('calbox').hidden=false;
@@ -606,25 +730,24 @@ function stopAlarmRing(){
 function triggerAlarmRing(l, target, leftMin){
   ALARM_RINGING = { id: l.id, t: target.t };
   var b = $('alarmBanner'), txt = $('alarmText');
-  if(txt) txt.textContent = '🔔 ' + l.line + ' (' + l.stop + ' → ' + destTitle(l) + ') : départ dans ' + Math.max(0, leftMin) + ' min (' + hhmm(target.t) + ')';
+  if(txt) txt.textContent = '🔔 ' + l.line + ' (' + l.stop + ' → ' + destTitle(l) + ') : ' + tr('departIn') + ' ' + Math.max(0, leftMin) + ' min (' + hhmm(target.t) + ')';
   if(b) b.classList.add('ringing');
   playAlarmTone();
   if(ALARM_TIMER) clearInterval(ALARM_TIMER);
   ALARM_TIMER = setInterval(playAlarmTone, 1800);
   if('Notification' in window && Notification.permission === 'granted'){
-    try{ new Notification('Départ ' + l.line, { body: l.stop + ' → ' + destTitle(l) + ' · ' + hhmm(target.t) }); }catch(e){}
+    try{ new Notification(tr('departure') + ' ' + l.line, { body: l.stop + ' → ' + destTitle(l) + ' · ' + hhmm(target.t) }); }catch(e){}
   }
 }
 function renderAlarmStrip(){
   var el = $('alarmStrip');
   if(!el)return;
   var ids = Object.keys(ALARMS).filter(function(k){ return ALARMS[k] && by[k]; });
-  if(!ids.length){ el.innerHTML = ''; return; }
-  el.innerHTML = ids.map(function(id){
+  put(el, ids.map(function(id){
     var l = by[id], a = ALARMS[id];
     var lbl = l.line + ' (' + l.stop + ')' + (a.leadMin ? ' −' + a.leadMin + 'm' : '');
-    return '<span class="alarm-pill">🔔 <b>' + esc(lbl) + '</b> <button data-alarm-off="' + id + '" aria-label="Désactiver">✕</button></span>';
-  }).join('');
+    return '<span class="alarm-pill">' + ic('bell') + ' <b>' + esc(lbl) + '</b> <button data-alarm-off="' + id + '" ' + tipAttr(tr('alarmOffT')) + '>' + ic('close') + '</button></span>';
+  }).join(''));
 }
 function checkAlarms(now){
   Object.keys(ALARMS).forEach(function(id){
@@ -651,7 +774,7 @@ var _origCard = card;
 card = function(l){
   var h = _origCard(l);
   var active = !!(ALARMS[l.id]);
-  var btn = '<button class="pin' + (active ? ' alarm-on' : '') + '" data-alarm="' + l.id + '" aria-pressed="' + active + '" aria-label="Alarme départ" title="Alarme départ">🔔</button>';
+  var btn = '<button class="pin' + (active ? ' alarm-on' : '') + '" data-alarm="' + l.id + '" aria-pressed="' + active + '" '+tipAttr(tr('alarmT'))+'>'+ic('bell')+'</button>';
   return h.replace('class="acts">', 'class="acts">' + btn);
 };
 var _origTick = tick;
@@ -671,18 +794,7 @@ document.addEventListener('click', function(e){
   if(t.dataset.alarm){
     var id = t.dataset.alarm;
     if(ALARMS[id]){ delete ALARMS[id]; saveAlarms(); build(); }
-    else{
-      if('Notification' in window && Notification.permission === 'default'){
-        try{ Notification.requestPermission(); }catch(err){}
-      }
-      var raw = prompt('Marge supplémentaire avant le départ (en minutes, 0 = juste à l’heure de marche) :', '0');
-      if(raw === null)return;
-      var lead = Math.max(0, Math.min(30, parseInt(raw, 10) || 0));
-      ALARMS[id] = { leadMin: lead, firedTrip: null };
-      playAlarmTone(); // débloque l’AudioContext sur geste utilisateur
-      saveAlarms();
-      build();
-    }
+    else openAlarmDlg(id);
   } else if(t.dataset.alarmOff){
     delete ALARMS[t.dataset.alarmOff];
     saveAlarms();
@@ -691,8 +803,113 @@ document.addEventListener('click', function(e){
 });
 renderAlarmStrip();
 
-applyNight();viewApply();applyLang();fetchLive();fetchSchedule();loadPerso();
+var DLG_ID=null, DLG_LEAD=0;
+function dlgShow(){ $('dlgVal').textContent = DLG_LEAD + ' min'; }
+function openAlarmDlg(id){
+  var l = by[id];
+  DLG_ID = id; DLG_LEAD = 0; dlgShow();
+  $('dlgLine').textContent = l.line + ' · ' + destTitle(l) + ' (' + l.stop + ')';
+  $('alarmDlg').classList.add('show');
+}
+function closeAlarmDlg(){ $('alarmDlg').classList.remove('show'); DLG_ID = null; }
+$('dlgLess').onclick = function(){ DLG_LEAD = Math.max(0, DLG_LEAD - 1); dlgShow(); };
+$('dlgMore').onclick = function(){ DLG_LEAD = Math.min(30, DLG_LEAD + 1); dlgShow(); };
+$('dlgCancel').onclick = closeAlarmDlg;
+$('dlgOk').onclick = function(){
+  if(!DLG_ID) return;
+  if('Notification' in window && Notification.permission === 'default'){
+    try{ Notification.requestPermission(); }catch(err){}
+  }
+  ALARMS[DLG_ID] = { leadMin: DLG_LEAD, firedTrip: null };
+  playAlarmTone(); // débloque l’AudioContext sur geste utilisateur
+  closeAlarmDlg();
+  saveAlarms();
+  build();
+};
+document.addEventListener('keydown', function(e){ if(e.key === 'Escape') closeAlarmDlg(); });
+
+viewApply();$('etat').textContent=tr('connecting');applyLang();fetchLive();fetchSchedule();loadPerso();
 setInterval(tick,1000);setInterval(fetchLive,30000);setInterval(fetchSchedule,12*3600e3);setInterval(function(){if(CODE)loadPerso()},12e4);setInterval(applyNight,30000);setInterval(function(){WDATA=null;weather()},6e5);
+</script>
+<script>/* Filtre tactile : ignore les contacts parasites, sans jamais recharger la page */
+(function(){
+  var MIN_MS = 35;     // appui plus court : parasite
+  var MAX_MS = 900;    // appui plus long : goutte d'eau ou doigt posé
+  var MOVE = 16;       // déplacement maximal d'un appui, en pixels
+  var STUCK_MS = 1200; // un contact plus vieux est « collé » : on ne le compte plus
+  var GAP_MS = 300;    // délai minimal entre deux appuis validés (anti-rebond)
+  var BURST = 6;       // contacts en 1 s à partir desquels l'écran s'affole
+  var CALM_MS = 700;   // calme exigé après une rafale
+
+  var CONTROL = 'button,a,summary,select,input,textarea';
+  var NATIVE = 'select,input,textarea,#fs,#fsEnable,#dlLink'; // ouverts par le navigateur lui-même
+  var points = {}, starts = [], noisyUntil = 0, lastTap = -1e9, lastTouch = -1e9, lastScroll = -1e9, allowUntil = -1e9;
+
+  function control(el){ return el && el.closest ? el.closest(CONTROL) : null; }
+  function far(p, t){ return Math.abs(t.clientX - p.x) > MOVE || Math.abs(t.clientY - p.y) > MOVE; }
+
+  window.addEventListener('scroll', function(e){ lastScroll = e.timeStamp; }, {passive:true, capture:true});
+
+  // touchstart et touchmove sont « passifs » : le défilement reste géré par le navigateur, donc fluide
+  document.addEventListener('touchstart', function(e){
+    var now = e.timeStamp, i, id, t, alive = {};
+    lastTouch = now;
+    for(i = 0; i < e.touches.length; i++) alive[e.touches[i].identifier] = 1;
+    for(id in points) if(!alive[id]) delete points[id];
+    starts = starts.filter(function(s){ return now - s < 1000; });
+    for(i = 0; i < e.changedTouches.length; i++){
+      t = e.changedTouches[i];
+      delete points[t.identifier];
+      starts.push(now);
+      var p = { x:t.clientX, y:t.clientY, t:now, sy:window.pageYOffset, el:control(t.target),
+                bad: now - lastScroll < 120 }; // appui pour stopper le défilement
+      for(id in points) if(now - points[id].t < STUCK_MS){ p.bad = true; points[id].bad = true; }
+      points[t.identifier] = p;
+    }
+    if(starts.length >= BURST) noisyUntil = now + CALM_MS;
+  }, {passive:true, capture:true});
+
+  document.addEventListener('touchmove', function(e){
+    for(var i = 0; i < e.changedTouches.length; i++){
+      var t = e.changedTouches[i], p = points[t.identifier];
+      if(p && far(p, t)) p.bad = true;
+    }
+  }, {passive:true, capture:true});
+
+  document.addEventListener('touchend', function(e){
+    var now = e.timeStamp;
+    lastTouch = now;
+    for(var i = 0; i < e.changedTouches.length; i++){
+      var t = e.changedTouches[i], p = points[t.identifier];
+      delete points[t.identifier];
+      if(!p || !p.el) continue;
+      var ok = !p.bad && now >= noisyUntil && now - p.t >= MIN_MS && now - p.t <= MAX_MS
+            && !far(p, t) && Math.abs(window.pageYOffset - p.sy) < 4 && now - lastTap >= GAP_MS
+            && control(document.elementFromPoint(t.clientX, t.clientY)) === p.el;
+      if(ok) lastTap = now;
+      if(ok && p.el.matches(NATIVE)){ allowUntil = now + 900; continue; }
+      if(e.cancelable) e.preventDefault(); // supprime le clic du navigateur
+      if(ok) p.el.click();                 // le nôtre : marche même avec un contact fantôme resté collé
+    }
+  }, {passive:false, capture:true});
+
+  document.addEventListener('touchcancel', function(e){
+    lastTouch = e.timeStamp;
+    for(var i = 0; i < e.changedTouches.length; i++) delete points[e.changedTouches[i].identifier];
+  }, {passive:true, capture:true});
+
+  // Filet de sécurité : aucun clic venant d'un appui refusé ne passe (souris et clavier non concernés)
+  function gate(e){
+    if(!e.isTrusted || (e.type === 'click' && e.detail === 0)) return;
+    if(e.timeStamp - lastTouch > 1000 || e.timeStamp <= allowUntil) return;
+    e.preventDefault();
+    e.stopPropagation();
+  }
+  ['mousedown','mouseup','click'].forEach(function(n){ window.addEventListener(n, gate, true); });
+  document.addEventListener('contextmenu', function(e){
+    if(e.timeStamp - lastTouch < 2000 && !e.target.closest('input,textarea')) e.preventDefault();
+  });
+})();
 </script>
 </body>
 </html>
