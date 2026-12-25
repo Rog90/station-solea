@@ -109,6 +109,12 @@ input.chip{color:var(--ink);font-family:inherit;min-width:150px;max-width:100%}
 .evs{list-style:none;margin-top:12px;font-size:.9rem}
 .evs li{display:flex;gap:12px;padding:8px 0;border-top:1px dashed var(--ln)}
 .evs b{min-width:48px;font-variant-numeric:tabular-nums}
+.trafic{display:flex;flex-direction:column;gap:8px;margin-bottom:14px}.trafic:empty{display:none}
+.al{margin:0;padding:8px 12px;border:var(--bw) solid var(--w);border-left-width:6px;border-radius:calc(var(--r)*.4);background:var(--s2);font-size:.86rem;line-height:1.35}
+.al summary{color:var(--ink);padding:0;font-size:inherit}.al p{margin-top:6px;color:var(--mu)}
+.msg{display:flex;flex-direction:column;gap:6px}.msg:empty{display:none}
+.pb{color:var(--w)}s{opacity:.6}
+.row .rn.pb{color:var(--w)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -131,6 +137,7 @@ input.chip{color:var(--ink);font-family:inherit;min-width:150px;max-width:100%}
           <button class="chip" data-f="bus" aria-pressed="false">Bus</button>
         </div></div>
       <div class="solobar" id="solobar" hidden><span>Une seule ligne : <b id="solot"></b></span><button class="chip" data-solo="">Tout afficher</button></div>
+      <div class="trafic" id="trafic" aria-live="polite"></div>
       <div class="lines" id="lines"></div>
       <details id="more"><summary>Autres lignes (<span id="moreN">0</span>) — touchez l’étoile pour en faire un favori</summary><div id="rows"></div></details>
     </section>
@@ -182,6 +189,7 @@ setTheme(S('theme',matchMedia('(prefers-color-scheme:dark)').matches?'neon':'sig
 function card(l){return '<article class="card '+l.type+'" data-id="'+l.id+'"><div class="head"><span class="badge">'+l.line+'</span><h3>'+l.stop+'<small class="dir" data-k="dir"></small></h3>'
  +'<button class="pin" data-solo="'+l.id+'" aria-pressed="'+(solo===l.id)+'" aria-label="Afficher seulement '+l.line+'">◎</button>'+(l.dirs.length>1?'<button class="pin" data-flip="'+l.id+'" aria-label="Changer de direction">⇄</button>':'')+'<button class="pin" data-pin="'+l.id+'" aria-pressed="true" aria-label="Passer '+l.line+' en second plan">★</button></div>'
  +'<div class="hero"><div class="big"><b data-k="min">–</b><span>min</span></div><div class="sub" data-k="sec"></div></div>'
+ +'<div class="msg" data-k="msg"></div>'
  +'<div class="track"><div class="veh" data-k="veh"></div></div>'
  +'<p class="go" data-k="go"></p><ol class="next" data-k="list"></ol>'
  +'<div class="walk"><span>Marche jusqu’à l’arrêt</span><div class="step"><button data-d="-1" aria-label="Moins une minute">−</button><output data-k="walk"></output><button data-d="1" aria-label="Plus une minute">+</button></div></div></article>'}
@@ -275,21 +283,57 @@ function weatherSim(){var d=new Date(),h=d.getHours(),seed=Math.floor(d/864e5)+h
   $('wx').innerHTML='<div class="wnow"><span class="wico">'+ic+'</span><div><div class="wt">'+n.t+'°</div><div class="wd">'+(dayI?'Demain à midi · ':'')+COND[ic]+' · min '+mn+'° / max '+mx+'°</div></div></div><div class="hrs" role="list">'+hs+'</div><p class="go">'+tip+'</p>'}
 function weather(){weatherSim()}
 viewApply();
-build();weather();cal();setInterval(tick,1000);setInterval(function(){weather()},6e5);
+build();weather();cal();setInterval(function(){tick()},1000);setInterval(function(){weather()},6e5);
 </script>
 <script>
 /* Données réelles via le serveur (/api). Sans serveur, la page reste en simulation. */
-var LIVE={},WDATA=null;
+var LIVE={},ALERTS=[],WDATA=null;
 function norm(s){return String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]/g,'')}
-function schedule(l,now){var a=LIVE[l.id];l.live=false;
- if(a&&a.length){var d=norm(l.dirs[l.di]).slice(0,6),f=a.filter(function(x){return norm(x.h).indexOf(d)>=0});if(!f.length)f=a;
-  f=f.map(function(x){return x.t}).filter(function(t){return t>now-20000}).slice(0,4);
-  if(f.length){l.live=true;while(f.length<4)f.push(f[f.length-1]+l.period*6e4);return f}}
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+/* Heures réelles (retards compris). Les départs supprimés sont écartés du compte à rebours et signalés à part. */
+function schedule(l,now){var a=LIVE[l.id]||[];l.meta={};l.cancel=[];
+ if(a.length){var d=norm(l.dirs[l.di]).slice(0,6),f=a.filter(function(x){return norm(x.h).indexOf(d)>=0});if(!f.length)f=a;
+  l.cancel=f.filter(function(x){return x.x&&x.t>now-60000}).slice(0,3);
+  var ok=f.filter(function(x){return !x.x&&x.t>now-20000}).slice(0,4);
+  if(ok.length||l.cancel.length){var out=ok.map(function(x){l.meta[x.t]=x;return x.t}),last=out.length?out[out.length-1]:l.cancel[0].t;
+   while(out.length<4){last+=l.period*6e4;if(last>now&&!l.cancel.some(function(x){return Math.abs(x.t-last)<12e4}))out.push(last)}
+   return out}}
  return schedSim(l,now)}
-function tick(){tickBase();document.querySelectorAll('.card').forEach(function(c){var s=c.querySelector('[data-k="sec"]'),l=by[c.dataset.id];if(s&&l)s.textContent+=l.live?' · temps réel':' · estimé'})}
+function late(x){return x&&Math.abs(x.d)>=60?Math.round(x.d/60):0}
+function signed(n){return (n>0?'+':'−')+Math.abs(n)+' min'}
+function was(x){return '<s>'+hhmm(x.t-x.d*1000)+'</s>'}
+function alertsFor(id){return ALERTS.filter(function(a){return a.ids.indexOf(id)>=0})}
+function alertHtml(a,label){var when=a.from>Date.now()?' (à partir de '+hhmm(a.from)+')':'';
+ return '<details class="al" data-a="'+esc(a.title)+'"><summary>⚠️ '+(label?'<b>'+esc(label)+'</b> · ':'')+esc(a.title)+when+'</summary>'+(a.desc&&a.desc!==a.title?'<p>'+esc(a.desc)+'</p>':'')+'</details>'}
+/* Ne redessine que si le contenu change, et garde les messages dépliés. */
+function put(el,h){if(!el||el._h===h)return;var open={};el.querySelectorAll('details[open]').forEach(function(x){open[x.dataset.a]=1});
+ el._h=h;el.innerHTML=h;el.querySelectorAll('details').forEach(function(x){if(open[x.dataset.a])x.open=true})}
+function drawTraffic(){
+ var h=ALERTS.filter(function(a){return a.ids.some(function(id){var l=by[id];return l&&(solo?id===solo:filter==='all'||l.type===filter)})}).map(function(a){
+  var names=a.ids.map(function(id){return by[id]?by[id].line:''}).filter(function(n,i,t){return n&&t.indexOf(n)===i});
+  return alertHtml(a,names.length>4?'Plusieurs lignes':names.join(', '))}).join('');
+ put($('trafic'),h)}
+function tick(){tickBase();var now=Date.now();
+ document.querySelectorAll('[data-id]').forEach(function(c){var l=by[c.dataset.id],deps=schedule(l,now),first=l.meta[deps[0]],n=late(first),al=alertsFor(l.id);
+  var q=function(k){return c.querySelector('[data-k="'+k+'"]')};
+  if(!c.classList.contains('card')){var r=q('rn'),bad=n||l.cancel.length||al.length;
+   if(n)r.textContent+=' ('+signed(n)+')';
+   if(l.cancel.length)r.textContent+=' · '+hhmm(l.cancel[0].t)+' supprimé';
+   if(al.length)r.textContent+=' ⚠️';r.classList.toggle('pb',!!bad);return}
+  var s=q('sec');s.textContent+=first?' · temps réel':' · estimé';
+  if(n)s.insertAdjacentHTML('beforeend','<br><span class="pb">'+was(first)+' '+signed(n)+'</span>');
+  var msg='';
+  l.cancel.forEach(function(x){msg+='<p class="go late">❌ Le départ de <s>'+hhmm(x.t)+'</s> est supprimé. Prochain : '+hhmm(deps[0])+(first?'':' (estimé)')+'.</p>'});
+  if(n>0)msg+='<p class="go late">⏱️ Retard de '+n+' min : départ à '+hhmm(deps[0])+' au lieu de '+hhmm(first.t-first.d*1000)+'.</p>';
+  if(n<0)msg+='<p class="go late">⏱️ En avance de '+(-n)+' min : départ à '+hhmm(deps[0])+'.</p>';
+  al.forEach(function(a){msg+=alertHtml(a)});put(q('msg'),msg);
+  q('list').querySelectorAll('li').forEach(function(li,i){var x=l.meta[deps[i+1]],m=late(x),t=li.firstChild;
+   if(m)t.insertAdjacentHTML('beforeend',' '+was(x)+' <span class="pb">'+signed(m)+'</span>');
+   else if(!x&&first)t.insertAdjacentHTML('beforeend',' <small>estimé</small>')})});
+ drawTraffic()}
 function fetchLive(){fetch('/api/departures').then(function(r){return r.ok?r.json():Promise.reject()}).then(function(j){
- LIVE=j.departures||{};var s=j.status||{};
- document.querySelector('.demo').innerHTML='<i></i>Temps réel : Soléa '+(s.solea&&s.solea.ok?'✓':'✗')+' · SNCF '+(s.sncf&&s.sncf.ok?'✓':'✗');tick()}).catch(function(){})}
+ LIVE=j.departures||{};ALERTS=j.alerts||[];var s=j.status||{},ok=function(k){return s[k]&&s[k].ok?'✓':'✗'};
+ document.querySelector('.demo').innerHTML='<i></i>Temps réel : Soléa '+ok('solea')+' · SNCF '+ok('sncf')+' · Infos trafic '+(ok('solea_alertes')==='✓'&&ok('sncf_alertes')==='✓'?'✓':ok('solea_alertes')==='✓'||ok('sncf_alertes')==='✓'?'partielles':'✗');tick()}).catch(function(){})}
 function wm(c){return c<1?['☀️','Dégagé']:c<2?['🌤️','Plutôt dégagé']:c<3?['⛅','Nuageux']:c<4?['☁️','Couvert']:c<49?['🌫️','Brouillard']:c<58?['🌦️','Bruine']:c<68?['🌧️','Pluie']:c<78?['🌨️','Neige']:c<83?['🌦️','Averses']:c<87?['🌨️','Averses de neige']:['⛈️','Orage']}
 var LV={'faible':0,'moyen':1,'élevé':2},LN=['faible','moyenne','élevée'];
 function drawW(w){var hs=w.hourly,i0=0,i,td=w.now.slice(0,10),tm='';
