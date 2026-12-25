@@ -6,15 +6,9 @@
 <script>/* Installation + affichage ordinateur (lancé tôt pour ne rien manquer) */
 var installEvt=null;
 window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();installEvt=e});
-var vpMeta=document.querySelector('meta[name=viewport]'),vpDef=vpMeta.content;
-function pcOn(){try{return localStorage.getItem('pcView')==='1'}catch(e){return false}}
-function pcApply(on){
-  if(!on){vpMeta.content=vpDef;return}
-  var a=screen.width,b=screen.height,w=matchMedia('(orientation:landscape)').matches?Math.max(a,b):Math.min(a,b),s=Math.min(1,w/1280).toFixed(3);
-  vpMeta.content='width=1280, initial-scale='+s+', minimum-scale='+s+', maximum-scale='+s+', user-scalable=no, viewport-fit=cover';
-}
-if(pcOn())pcApply(true);
-window.addEventListener('orientationchange',function(){if(pcOn())setTimeout(function(){pcApply(true)},300)});
+/* Mode ordinateur DU NAVIGATEUR (sur téléphone) : on cesse d'imposer la largeur mobile pour qu'il prenne effet */
+if(navigator.maxTouchPoints>1&&Math.min(screen.width,screen.height)<600&&/Macintosh|X11; Linux/.test(navigator.userAgent))
+  document.querySelector('meta[name=viewport]').content='width=980, user-scalable=no, viewport-fit=cover';
 </script>
 <title>Dashboard Soléa</title>
 <link rel="manifest" href="/manifest.webmanifest">
@@ -261,7 +255,7 @@ button:active,a.icon:active,summary:active{opacity:.6}
       <select id="themes" aria-label="Couleurs"></select>
     </span>
     <button class="icon" id="inst" aria-label="Installer l’application" title="Installer l’application"><svg class="ic" viewBox="0 0 24 24"><path d="M7 3h10v18H7zM12 8v7M8.5 11.5h7"/></svg></button>
-    <button class="icon" id="pc" aria-pressed="false" aria-label="Affichage ordinateur" title="Affichage ordinateur"><svg class="ic" viewBox="0 0 24 24"><path d="M3 4h18v12H3zM8 20h8M12 16v4"/></svg></button>
+    <button class="icon" id="pc" aria-label="Affichage ordinateur" title="Affichage ordinateur"><svg class="ic" viewBox="0 0 24 24"><path d="M3 4h18v12H3zM8 20h8M12 16v4"/></svg></button>
     <button class="icon" id="night" aria-label="Mode nuit" title="Mode nuit"></button>
     <button class="icon" id="sep" aria-label="Pages dédiées" title="Pages dédiées"><svg class="ic" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
     <a class="icon" href="/offline.html" download="dashboard-solea-hors-ligne.html" id="dlLink" aria-label="Télécharger version hors ligne" title="Télécharger version hors ligne" style="text-decoration:none"><svg class="ic" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></a>
@@ -962,11 +956,22 @@ setInterval(tick,1000);setInterval(fetchLive,30000);setInterval(fetchSchedule,12
     el('guide').classList.add('show');
   };
   el('gClose').onclick=function(){el('guide').classList.remove('show')};
-  el('pc').setAttribute('aria-pressed',pcOn());
   el('pc').onclick=function(){
-    var on=!pcOn();
-    try{localStorage.setItem('pcView',on?'1':'0')}catch(e){}
-    pcApply(on);this.setAttribute('aria-pressed',on);
+    var fr=String(typeof lang==='string'&&lang||'fr').slice(0,2)==='fr';
+    var d=fr?{t:'Mode ordinateur du navigateur',
+      ios:['Dans Safari, touchez l’icône à gauche de l’adresse (« aA » ou page).','Choisissez « Version pour ordinateur ».'],
+      ff:['Dans Firefox, ouvrez le menu ⋮.','Activez « Version pour ordinateur ».'],
+      android:['Ouvrez le menu ⋮ du navigateur.','Cochez « Version pour ordinateur ».'],
+      pc:['Vous utilisez déjà la version ordinateur.'],n:'Dans l’application installée, ce menu n’existe pas : ouvrez la page dans le navigateur.'}
+     :{t:'Browser desktop mode',
+      ios:['In Safari, tap the icon left of the address (“aA” or page).','Choose “Request Desktop Website”.'],
+      ff:['In Firefox, open the ⋮ menu.','Turn on “Desktop site”.'],
+      android:['Open the browser’s ⋮ menu.','Check “Desktop site”.'],
+      pc:['You are already using the desktop version.'],n:'The installed app has no such menu: open the page in the browser.'};
+    var k=/Macintosh|X11; Linux/.test(ua)&&navigator.maxTouchPoints>1?null:os;
+    el('gTitle').textContent=d.t;
+    el('gSteps').innerHTML=(k?d[k].concat(k==='pc'?[]:[d.n]):[fr?'Le mode ordinateur est activé. Décochez-le dans le menu du navigateur pour revenir.':'Desktop mode is on. Uncheck it in the browser menu to go back.']).map(function(x){return '<li>'+x+'</li>'}).join('');
+    el('guide').classList.add('show');
   };
 })();
 </script>
