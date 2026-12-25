@@ -1,8 +1,10 @@
 # Dashboard Soléa
 
-Tableau de bord transports (Soléa + TER SNCF), météo, alertes trafic, alarme de départ avec sonnerie, mode hors ligne et espace personnel.
+Tableau de bord transports (Soléa + TER SNCF), météo, alertes trafic, alarme de départ, mode hors ligne et espace personnel.
 
 ## Installation et lancement
+
+Il faut Node.js 18 ou plus récent.
 
 ```bash
 npm install
@@ -11,6 +13,23 @@ npm start
 
 Ouvrir `http://localhost:3000` (ou `/compat?lang=fr` pour la page allégée).
 
-## Alarme de départ
-- Sur chaque carte de ligne, cliquez sur **🔔** pour activer une alarme basée sur le temps de marche réglé (+ marge optionnelle en minutes).
-- Une sonnerie Web Audio + bannière d'alerte (et notification navigateur si autorisée) se déclenche au moment de partir.
+L'application a besoin d'un serveur Node : GitHub Pages (fichiers statiques seulement) ne suffit pas.
+
+## Réglages (variables d'environnement, toutes facultatives)
+
+| Variable | Rôle |
+|---|---|
+| `PORT` | Port du serveur (3000 par défaut) |
+| `CITY` | Ville météo de la page allégée (Mulhouse par défaut) |
+| `APP_CODE` | Code de « Mon espace », 6 caractères minimum |
+| `ICS_URL` | Adresse(s) de calendrier au format ICS |
+| `TODOIST_TOKEN` | Jeton Todoist pour les tâches |
+
+Ne mettez jamais ces valeurs secrètes dans le dépôt GitHub : réglez-les chez votre hébergeur.
+
+## Fonctions
+
+- **Langues** : 10 langues ; la page s'ouvre dans celle de l'appareil (anglais sinon).
+- **Alarme de départ** : touchez la cloche d'une ligne, réglez la marge, validez. Sonnerie et bannière au moment de partir (la page doit rester ouverte).
+- **Écran tactile défaillant** : les contacts parasites (deux doigts, appui trop bref ou trop long, glissement, rebond, rafale) sont ignorés, sans recharger la page. Les seuils se règlent au début du « Filtre tactile » dans `index.html`.
+- **Hors ligne** : le bouton de téléchargement enregistre une page avec les horaires théoriques. Après une mise à jour, retéléchargez-la.
