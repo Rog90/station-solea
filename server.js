@@ -37,7 +37,7 @@ const COMPAT = [['ter-st', 'TER Strasbourg'], ['ter-ba', 'TER Bâle / St-Louis']
 
 const state = { dep: {}, status: { solea: { ok: false, err: 'pas encore chargé' }, sncf: { ok: false, err: 'pas encore chargé' } },
   routes: {}, trips: {}, stopIdx: {}, staticOk: false, terDebug: [],
-  alerts: { solea: [], sncf: [] }, soleaRaw: [], terTrips: new Map(), seen: new Map() };
+  alerts: { solea: [], sncf: [] }, soleaRaw: [], soleaSample: [], terTrips: new Map(), seen: new Map() };
 
 const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
 const num = x => x == null ? 0 : typeof x === 'number' ? x : x.toNumber ? x.toNumber() : Number(x);
@@ -74,6 +74,8 @@ function departure(out, id, key, tm, cancelled, head) {
     if (old) out[id].push({ t: old.t, h: old.h, d: 0, x: true });
   }
 }
+// Le temps réel Soléa nomme les lignes « SITRAM:Line:C6 », absent des horaires théoriques : on prend la fin.
+const lineName = (...ids) => ids.map(i => state.routes[i]).find(Boolean) || (String(ids[0] || '').match(/^SITRAM:Line:(.+)$/) || [])[1] || '';
 function purgeSeen() { for (const [k, v] of state.seen) if (v.t < Date.now() - 3600e3 && v.at < Date.now() - 3600e3) state.seen.delete(k); }
 
 // ---------- Soléa ----------
@@ -96,7 +98,7 @@ function soleaDeps(feed) {
   for (const e of feed.entity) {
     const tu = e.tripUpdate; if (!tu || !tu.trip) continue;
     const tr = state.trips[tu.trip.tripId] || [];
-    const route = state.routes[tu.trip.routeId || tr[0]] || '', head = tr[1] || '';
+    const route = lineName(tu.trip.routeId, tr[0]), head = tr[1] || '';
     const cancelled = tu.trip.scheduleRelationship === 3, ups = tu.stopTimeUpdate || [];
     for (const u of ups) {
       const ids = state.stopIdx[u.stopId]; if (!ids) continue;
@@ -114,6 +116,10 @@ async function pollSolea() {
     if (!state.staticOk) await loadSolea();
     const feed = RT.FeedMessage.decode(await get(URLS.soleaRt));
     Object.assign(state.dep, soleaDeps(feed));
+    state.soleaSample = feed.entity.filter(e => e.tripUpdate).slice(0, 3).map(({ tripUpdate: u }) => ({
+      trip_id: u.trip.tripId, route_id: u.trip.routeId, trajet_connu: !!state.trips[u.trip.tripId],
+      stop_ids: (u.stopTimeUpdate || []).slice(0, 5).map(x => x.stopId)
+    }));
     state.status.solea = { ok: true, ts: Date.now(), entities: feed.entity.length, stops: Object.keys(state.stopIdx).length };
   } catch (e) { state.status.solea = { ok: false, ts: Date.now(), err: String(e.message || e) }; }
 }
@@ -174,7 +180,7 @@ function period(a) {
 function soleaTargets(e) {
   const route = e.routeId || (e.trip && (e.trip.routeId || (state.trips[e.trip.tripId] || [])[0]));
   if (route) { // les codes d'arrêt de ce flux ne correspondent pas toujours : la ligne prime
-    const short = state.routes[route]; if (!short) return [];
+    const short = lineName(route); if (!short) return [];
     return Object.keys(WATCH).filter(id => routeOk(short, WATCH[id].route));
   }
   if (e.stopId) return state.stopIdx[e.stopId] || [];
@@ -188,16 +194,17 @@ function sncfTargets(e) {
   }
   return here ? TER.map(g => g.id) : [];
 }
-function readAlerts(feed, targets) {
+function readAlerts(feed, targets, network) {
   const out = new Map();
   for (const e of feed.entity) {
     const a = e.alert; if (!a) continue;
     const p = period(a); if (!p) continue;
-    const ids = [...new Set((a.informedEntity || []).flatMap(targets))]; if (!ids.length) continue;
+    const all = !!network && !(a.informedEntity || []).length; // sans cible : message pour tout le réseau
+    const ids = all ? network : [...new Set((a.informedEntity || []).flatMap(targets))]; if (!ids.length) continue;
     const title = text(a.headerText), desc = text(a.descriptionText); if (!title && !desc) continue;
     const k = title + '|' + desc, old = out.get(k); // même message répété : on le regroupe
     if (old) old.ids = [...new Set(old.ids.concat(ids))];
-    else out.set(k, { title: title || desc.slice(0, 90), desc: desc.slice(0, 600), ids, from: p.from, to: p.to });
+    else out.set(k, { title: title || desc.slice(0, 90), desc: desc.slice(0, 600), ids, all, from: p.from, to: p.to });
   }
   return [...out.values()];
 }
@@ -206,12 +213,12 @@ async function pollAlerts(net, url, targets) {
   try {
     if (net === 'solea' && !state.staticOk) await loadSolea();
     const feed = RT.FeedMessage.decode(await get(url));
-    state.alerts[net] = readAlerts(feed, targets);
+    state.alerts[net] = readAlerts(feed, targets, net === 'solea' ? Object.keys(WATCH) : null);
     if (net === 'solea') state.soleaRaw = feed.entity.filter(e => e.alert).slice(0, 10).map(({ alert: a }) => ({
       titre: text(a.headerText), en_cours: !!period(a),
       cibles: (a.informedEntity || []).slice(0, 5).map(e => {
         const route = e.routeId || (e.trip && e.trip.routeId) || '';
-        return { route_id: route, ligne: state.routes[route] || null, stop_id: e.stopId || '' };
+        return { route_id: route, ligne: lineName(route) || null, stop_id: e.stopId || '' };
       })
     }));
     state.status[key] = { ok: true, ts: Date.now(), entities: feed.entity.length, retenues: state.alerts[net].length };
@@ -262,7 +269,7 @@ async function compat() {
     rows += `<tr><td>${label}</td><td>${txt}</td></tr>`;
   }
   const names = Object.fromEntries(COMPAT);
-  const info = alerts().map(a => `<p class="x">&#9888; <b>${esc(a.ids.map(i => names[i] || i).join(', '))}</b> : ${esc(a.title)}</p>`).join('');
+  const info = alerts().map(a => `<p class="x">&#9888; <b>${esc(a.all ? 'Réseau Soléa' : a.ids.map(i => names[i] || i).join(', '))}</b> : ${esc(a.title)}</p>`).join('');
   let w = '';
   try {
     const d = await weather(CITY), i = d.hourly.findIndex(x => x.t >= d.now), h = d.hourly[Math.max(i, 0)];
@@ -284,7 +291,7 @@ http.createServer(async (req, res) => {
       return send(200, 'application/json', JSON.stringify({ now, status: state.status, departures: dep, alerts: alerts() }));
     }
     if (u.pathname === '/api/weather') return send(200, 'application/json', JSON.stringify(await weather(u.searchParams.get('city') || CITY)));
-    if (u.pathname === '/api/debug') return send(200, 'application/json', JSON.stringify({ status: state.status, alertes_solea_brutes: state.soleaRaw, urls: URLS, arrets_solea_reconnus: state.stopIdx, ter_mulhouse: state.terDebug, alertes: alerts() }, null, 2));
+    if (u.pathname === '/api/debug') return send(200, 'application/json', JSON.stringify({ status: state.status, alertes_solea_brutes: state.soleaRaw, horaires_solea_echantillon: state.soleaSample, urls: URLS, arrets_solea_reconnus: state.stopIdx, ter_mulhouse: state.terDebug, alertes: alerts() }, null, 2));
     if (u.pathname === '/compat') return send(200, 'text/html', await compat());
     if (u.pathname === '/' || u.pathname === '/index.html') return send(200, 'text/html', fs.readFileSync(path.join(__dirname, 'public', 'index.html')));
     send(404, 'text/plain', 'Introuvable');
