@@ -361,7 +361,7 @@ const COMPAT_I18N = {
   fr: { to: 'vers', cancelled: 'supprimé', ok: 'OK', offline: 'hors ligne', upd: 'maj 30 s', wxNa: 'Meteo indisponible', rain: 'pluie', rel: 'fiabilite', net: 'Réseau Soléa' },
   de: { to: 'nach', cancelled: 'ausgefallen', ok: 'OK', offline: 'offline', upd: 'Akt. 30 s', wxNa: 'Wetter nicht verfügbar', rain: 'Regen', rel: 'Zuverlässigkeit', net: 'Netz Soléa' },
   en: { to: 'to', cancelled: 'cancelled', ok: 'OK', offline: 'offline', upd: 'upd 30 s', wxNa: 'Weather unavailable', rain: 'rain', rel: 'reliability', net: 'Soléa network' },
-  gsw: { to: 'nàch', cancelled: 'àbg’sàit', ok: 'OK', offline: 'offline', upd: 'Akt. 30 s', wxNa: 'Wätter nìt verfiègbor', rain: 'Räge', rel: 'Sìcherheit', net: 'Soléa-Netz' },
+  ch: { to: 'nàch', cancelled: 'àbg’sàit', ok: 'OK', offline: 'offline', upd: 'Akt. 30 s', wxNa: 'Wätter nìt verfiègbor', rain: 'Räge', rel: 'Sìcherheit', net: 'Soléa-Netz' },
   nl: { to: 'naar', cancelled: 'geannuleerd', ok: 'OK', offline: 'offline', upd: 'bijw. 30 s', wxNa: 'Weer niet beschikbaar', rain: 'regen', rel: 'betrouwbaarheid', net: 'Soléa-netwerk' },
   it: { to: 'verso', cancelled: 'soppresso', ok: 'OK', offline: 'offline', upd: 'agg. 30 s', wxNa: 'Meteo non disponibile', rain: 'pioggia', rel: 'affidabilità', net: 'Rete Soléa' },
   es: { to: 'hacia', cancelled: 'cancelado', ok: 'OK', offline: 'sin conexión', upd: 'act. 30 s', wxNa: 'Tiempo no disponible', rain: 'lluvia', rel: 'fiabilidad', net: 'Red Soléa' },
@@ -369,7 +369,7 @@ const COMPAT_I18N = {
   pl: { to: 'w kier.', cancelled: 'odwołany', ok: 'OK', offline: 'offline', upd: 'akt. 30 s', wxNa: 'Pogoda niedostępna', rain: 'deszcz', rel: 'wiarygodność', net: 'Sieć Soléa' },
   pt: { to: 'para', cancelled: 'suprimido', ok: 'OK', offline: 'offline', upd: 'at. 30 s', wxNa: 'Meteorologia indisponível', rain: 'chuva', rel: 'fiabilidade', net: 'Rede Soléa' }
 };
-const COMPAT_LOC = { fr: 'fr-FR', de: 'de-DE', en: 'en-GB', gsw: 'de-CH', nl: 'nl-NL', it: 'it-IT', es: 'es-ES', zh: 'zh-CN', pl: 'pl-PL', pt: 'pt-PT' };
+const COMPAT_LOC = { fr: 'fr-FR', de: 'de-DE', en: 'en-GB', ch: 'de-CH', nl: 'nl-NL', it: 'it-IT', es: 'es-ES', zh: 'zh-CN', pl: 'pl-PL', pt: 'pt-PT' };
 async function compat(lang = 'fr') {
   const L = COMPAT_I18N[lang] ? lang : 'fr';
   const T = COMPAT_I18N[L];
