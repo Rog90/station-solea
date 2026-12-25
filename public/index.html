@@ -617,7 +617,10 @@ function toggleFs(){
 $('fs').onclick=toggleFs;
 $('fsEnable').onclick=toggleFs;
 document.addEventListener('fullscreenchange',function(){if(document.fullscreenElement)$('fsBanner').classList.remove('show')});
+/* Application installable et ouvrable hors ligne (HTTPS uniquement) */
+if('serviceWorker' in navigator&&location.protocol!=='file:'){navigator.serviceWorker.register('/sw.js').catch(function(){})}
 window.addEventListener('load',function(){
+ if(matchMedia('(display-mode: fullscreen),(display-mode: standalone)').matches)return; /* lancée depuis l'écran d'accueil */
  requestFs().catch(function(){$('fsBanner').classList.add('show')});
 });
 
