@@ -3,6 +3,19 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<script>/* Installation + affichage ordinateur (lancé tôt pour ne rien manquer) */
+var installEvt=null;
+window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();installEvt=e});
+var vpMeta=document.querySelector('meta[name=viewport]'),vpDef=vpMeta.content;
+function pcOn(){try{return localStorage.getItem('pcView')==='1'}catch(e){return false}}
+function pcApply(on){
+  if(!on){vpMeta.content=vpDef;return}
+  var a=screen.width,b=screen.height,w=matchMedia('(orientation:landscape)').matches?Math.max(a,b):Math.min(a,b),s=Math.min(1,w/1280).toFixed(3);
+  vpMeta.content='width=1280, initial-scale='+s+', minimum-scale='+s+', maximum-scale='+s+', user-scalable=no, viewport-fit=cover';
+}
+if(pcOn())pcApply(true);
+window.addEventListener('orientationchange',function(){if(pcOn())setTimeout(function(){pcApply(true)},300)});
+</script>
 <title>Dashboard Soléa</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/icon.png">
@@ -185,6 +198,8 @@ input.chip{color:var(--ink);font-family:inherit;min-width:140px;max-width:100%}
 .ic{width:1.2em;height:1.2em;flex:none;display:inline-block;vertical-align:middle;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 .ic.f{fill:currentColor}
 /* Tactile : pas de sélection de texte avec un doigt humide, retour visuel à l'appui */
+/* Pas de zoom (pincement, double appui) ni de « tirer pour actualiser » ; le défilement reste possible */
+html,body{touch-action:pan-x pan-y;overscroll-behavior:none;-webkit-touch-callout:none;-webkit-text-size-adjust:100%;text-size-adjust:100%}
 body{-moz-user-select:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
 input,textarea{-moz-user-select:text;-webkit-user-select:text;user-select:text}
 button:active,a.icon:active,summary:active{opacity:.6}
@@ -245,6 +260,8 @@ button:active,a.icon:active,summary:active{opacity:.6}
       </svg>
       <select id="themes" aria-label="Couleurs"></select>
     </span>
+    <button class="icon" id="inst" aria-label="Installer l’application" title="Installer l’application"><svg class="ic" viewBox="0 0 24 24"><path d="M7 3h10v18H7zM12 8v7M8.5 11.5h7"/></svg></button>
+    <button class="icon" id="pc" aria-pressed="false" aria-label="Affichage ordinateur" title="Affichage ordinateur"><svg class="ic" viewBox="0 0 24 24"><path d="M3 4h18v12H3zM8 20h8M12 16v4"/></svg></button>
     <button class="icon" id="night" aria-label="Mode nuit" title="Mode nuit"></button>
     <button class="icon" id="sep" aria-label="Pages dédiées" title="Pages dédiées"><svg class="ic" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
     <a class="icon" href="/offline.html" download="dashboard-solea-hors-ligne.html" id="dlLink" aria-label="Télécharger version hors ligne" title="Télécharger version hors ligne" style="text-decoration:none"><svg class="ic" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></a>
@@ -845,11 +862,12 @@ setInterval(tick,1000);setInterval(fetchLive,30000);setInterval(fetchSchedule,12
   var CALM_MS = 700;   // calme exigé après une rafale
 
   var CONTROL = 'button,a,summary,select,input,textarea';
-  var NATIVE = 'select,input,textarea,#fs,#fsEnable,#dlLink'; // ouverts par le navigateur lui-même
+  var NATIVE = 'select,input,textarea,#fs,#fsEnable,#dlLink,#inst'; // ouverts par le navigateur lui-même
   var points = {}, starts = [], noisyUntil = 0, lastTap = -1e9, lastTouch = -1e9, lastScroll = -1e9, allowUntil = -1e9;
 
   function control(el){ return el && el.closest ? el.closest(CONTROL) : null; }
-  function far(p, t){ return Math.abs(t.clientX - p.x) > MOVE || Math.abs(t.clientY - p.y) > MOVE; }
+  function far(p, t){ var m = MOVE / (window.visualViewport ? visualViewport.scale : 1);
+    return Math.abs(t.clientX - p.x) > m || Math.abs(t.clientY - p.y) > m; }
 
   window.addEventListener('scroll', function(e){ lastScroll = e.timeStamp; }, {passive:true, capture:true});
 
@@ -909,9 +927,47 @@ setInterval(tick,1000);setInterval(fetchLive,30000);setInterval(fetchSchedule,12
     e.stopPropagation();
   }
   ['mousedown','mouseup','click'].forEach(function(n){ window.addEventListener(n, gate, true); });
+  // Zoom et gestes à plusieurs doigts : l'iPhone ignore « user-scalable=no », il faut les bloquer ici
+  ['gesturestart','gesturechange','gestureend','dblclick'].forEach(function(n){
+    document.addEventListener(n, function(e){ e.preventDefault(); }, {passive:false});
+  });
   document.addEventListener('contextmenu', function(e){
     if(e.timeStamp - lastTouch < 2000 && !e.target.closest('input,textarea')) e.preventDefault();
   });
+})();
+</script>
+<div class="dlg" id="guide" role="dialog" aria-modal="true"><div class="dlg-box" style="max-height:90%;overflow:auto"><h3 id="gTitle"></h3><ol id="gSteps" style="text-align:left;padding-left:20px;margin:10px 0 16px;line-height:1.6"></ol><div class="dlg-btns"><button class="chip" id="gClose">OK</button></div></div></div>
+<script>
+(function(){
+  var G={fr:{t:'Ajouter à l’écran d’accueil',
+    ios:['Ouvrez cette page dans Safari.','Touchez le bouton Partager (carré avec une flèche vers le haut).','Choisissez « Sur l’écran d’accueil ».','Touchez « Ajouter ».'],
+    ff:['Dans Firefox, ouvrez le menu ⋮.','Touchez « Ajouter à l’écran d’accueil » ou « Installer ».','Confirmez avec « Ajouter ».'],
+    android:['Ouvrez le menu ⋮ du navigateur.','Touchez « Installer l’application » ou « Ajouter à l’écran d’accueil ».','Confirmez.','Vieil Android sans ce choix : ajoutez la page aux favoris, puis faites un appui long sur l’écran d’accueil → Raccourcis → Favori.'],
+    pc:['Dans Chrome ou Edge, cliquez sur l’icône « Installer » à droite de la barre d’adresse.','Sinon, ajoutez la page à vos favoris.']},
+   en:{t:'Add to home screen',
+    ios:['Open this page in Safari.','Tap Share (square with an up arrow).','Choose “Add to Home Screen”.','Tap “Add”.'],
+    ff:['In Firefox, open the ⋮ menu.','Tap “Add to Home screen” or “Install”.','Confirm.'],
+    android:['Open the browser’s ⋮ menu.','Tap “Install app” or “Add to Home screen”.','Confirm.'],
+    pc:['In Chrome or Edge, click the “Install” icon in the address bar.','Otherwise, bookmark the page.']}};
+  var el=function(i){return document.getElementById(i)},ua=navigator.userAgent;
+  var ios=/iPhone|iPad|iPod/.test(ua)||(/Mac/.test(ua)&&navigator.maxTouchPoints>1);
+  var os=ios?'ios':/Android/.test(ua)?(/Firefox/.test(ua)?'ff':'android'):'pc';
+  if(navigator.standalone||matchMedia('(display-mode:standalone),(display-mode:fullscreen)').matches)el('inst').style.display='none';
+  window.addEventListener('appinstalled',function(){el('inst').style.display='none'});
+  el('inst').onclick=function(){
+    if(installEvt){installEvt.prompt();installEvt=null;return}
+    var L=G[String(typeof lang==='string'&&lang||'fr').slice(0,2)]||G.en;
+    el('gTitle').textContent=L.t;
+    el('gSteps').innerHTML=L[os].map(function(x){return '<li>'+x+'</li>'}).join('');
+    el('guide').classList.add('show');
+  };
+  el('gClose').onclick=function(){el('guide').classList.remove('show')};
+  el('pc').setAttribute('aria-pressed',pcOn());
+  el('pc').onclick=function(){
+    var on=!pcOn();
+    try{localStorage.setItem('pcView',on?'1':'0')}catch(e){}
+    pcApply(on);this.setAttribute('aria-pressed',on);
+  };
 })();
 </script>
 </body>
