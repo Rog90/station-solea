@@ -486,6 +486,10 @@ http.createServer(async (req, res) => {
     if (u.pathname === '/api/perso' || u.pathname.startsWith('/api/tasks/')) return await perso(req, u, res);
     if (u.pathname === '/manifest.webmanifest') return send(200, 'application/manifest+json', MANIFEST);
     if (u.pathname === '/icon.png') { res.writeHead(200, { 'content-type': 'image/png' }); return res.end(ICON); }
+    if (u.pathname === '/sw.js') {
+      const local = path.join(__dirname, 'sw.js');
+      return send(200, 'text/javascript', fs.readFileSync(fs.existsSync(local) ? local : path.join(__dirname, 'public', 'sw.js')));
+    }
     if (u.pathname === '/api/departures') {
       const now = Date.now();
       return send(200, 'application/json', JSON.stringify({ now, status: state.status, departures: board(now), alerts: alerts() }));

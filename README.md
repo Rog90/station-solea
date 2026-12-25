@@ -15,6 +15,14 @@ Ouvrir `http://localhost:3000` (ou `/compat?lang=fr` pour la page allégée).
 
 L'application a besoin d'un serveur Node : GitHub Pages (fichiers statiques seulement) ne suffit pas.
 
+## Installer sur l'écran d'accueil (Android)
+
+1. Ouvrir l'adresse **https** du site dans Firefox (pas le fichier hors ligne téléchargé).
+2. Toucher l'icône « maison + » dans la barre d'adresse, puis confirmer.
+
+Le menu « Ajouter un raccourci » ne crée qu'un favori qui s'ouvre dans le navigateur.
+Pour avoir des horaires sans réseau, ouvrir l'application au moins une fois avec réseau.
+
 ## Réglages (variables d'environnement, toutes facultatives)
 
 | Variable | Rôle |
