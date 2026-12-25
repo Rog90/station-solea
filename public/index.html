@@ -649,9 +649,30 @@ function drawW(w){var hs=w.hourly,i0=0,i,td=w.now.slice(0,10),tm='';
  var f=wm(foc.code),tip=maxr>=60?tr('rainTip'):mn<6?tr('coolTip'):tr('dryTip');
  $('hw').textContent=tr('weather')+' · '+w.city+(dayI?' · '+tr('tomorrow'):'');
  $('wx').innerHTML='<div class="wnow"><span class="wico">'+ic(f[0])+'</span><div><div class="wt">'+Math.round(foc.temp)+'°</div><div class="wd">'+(dayI?tr('tomorrow')+' · ':'')+tr(f[1])+' · min '+Math.round(mn)+'° / max '+Math.round(mx)+'°</div></div></div><div class="hrs" role="list">'+hh+'</div><p class="go">'+esc(tip)+'</p><p class="wd" style="margin-top:8px">'+esc(tr('rel'))+': '+esc(tr('lv'+LV[foc.agree]))+'. '+esc(tr('src'))+': '+esc(w.source)+'.</p>'}
+/* Secours : si le serveur est refusé par Open-Meteo (erreur 429), l'appareil l'interroge lui-même */
+function wxDirect(c){
+ function get(u){return fetch(u).then(function(r){return r.ok?r.json():Promise.reject()})}
+ var M=['meteofrance_seamless','icon_seamless','ecmwf_ifs025'],g;
+ return get('https://geocoding-api.open-meteo.com/v1/search?count=1&language=fr&name='+encodeURIComponent(c)).then(function(r){
+  g=r.results[0];
+  return get('https://api.open-meteo.com/v1/forecast?latitude='+g.latitude+'&longitude='+g.longitude+'&hourly=temperature_2m,precipitation,weather_code&models='+M.join(',')+'&timezone=auto&forecast_days=3');
+ }).then(function(j){
+  var H=j.hourly,out=[];
+  H.time.forEach(function(t,i){
+   function vals(k){return M.map(function(m){return (H[k+'_'+m]||[])[i]}).filter(function(v){return v!=null})}
+   var T=vals('temperature_2m'),P=vals('precipitation'),C=vals('weather_code');
+   if(!T.length)return;
+   var n=P.length,rain=P.filter(function(p){return p>=0.2}).length,sp=Math.max.apply(null,T)-Math.min.apply(null,T),minor=Math.min(rain,n-rain);
+   out.push({t:t,temp:Math.round(T.reduce(function(a,b){return a+b},0)/T.length*10)/10,rain:rain,n:n||1,code:C[0]||0,spread:Math.round(sp*10)/10,
+    agree:T.length<2?'moyen':(sp<=2&&minor===0)?'élevé':(sp<=4&&minor<=1)?'moyen':'faible'});
+  });
+  return {query:c,city:g.name,country:g.country,hourly:out,now:new Date(Date.now()+(j.utc_offset_seconds||0)*1000).toISOString().slice(0,13)+':00',
+   source:'Météo-France · DWD ICON · ECMWF IFS (moyenne), via Open-Meteo'};
+ });
+}
 function weather(){document.querySelectorAll('[data-wd]').forEach(function(x){x.setAttribute('aria-pressed',+x.dataset.wd===dayI)});
  if(WDATA&&WDATA.query===city){drawW(WDATA);return}
- fetch('/api/weather?city='+encodeURIComponent(city)).then(function(r){return r.ok?r.json():Promise.reject()}).then(function(w){WDATA=w;drawW(w)}).catch(function(){WDATA=null;noW()})}
+ fetch('/api/weather?city='+encodeURIComponent(city)).then(function(r){return r.ok?r.json():Promise.reject()}).catch(function(){return wxDirect(city)}).then(function(w){WDATA=w;drawW(w)}).catch(function(){WDATA=null;noW()})}
 $('cities').innerHTML=['Mulhouse','Strasbourg','Colmar','Belfort','Bâle','Saint-Louis','Paris','Lyon'].map(function(c){return '<option value="'+c+'">'}).join('');
 $('city').value=city;
 $('city').addEventListener('change',function(){var v=this.value.trim();if(!v){this.value=city;return}city=v;W('city',city);weather()});
